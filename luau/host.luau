@@ -10998,6 +10998,33 @@ local function sendCommandRaw(raw)
     return true
 end
 
+local function fetchRosterText()
+    local response = postJSON("/command", withIdentity({type = "command", raw = "list"}))
+    if not response then
+        return nil, "Could not reach the relay server. Is the Render service awake?"
+    end
+    if response.ok == false then
+        return nil, tostring(response.reason or "Command failed to send")
+    end
+    local bots = response.roster
+    if type(bots) ~= "table" or #bots == 0 then
+        return "No bots have connected yet."
+    end
+    local lines = {}
+    for _, bot in ipairs(bots) do
+        local label = tostring(bot.username or "Unknown")
+        if bot.displayName and bot.displayName ~= "" and bot.displayName ~= bot.username then
+            label = label .. " (" .. tostring(bot.displayName) .. ")"
+        end
+        local status = "online"
+        if bot.online ~= true then
+            status = "offline"
+        end
+        table.insert(lines, "Bot: " .. label .. " - " .. status)
+    end
+    return table.concat(lines, "\n")
+end
+
 local function defineRelayCommand(verb, description, aliases)
     local names = { verb }
     if aliases then
@@ -11030,6 +11057,15 @@ local function defineRelayCommand(verb, description, aliases)
                 Ctx.error("Invalid syntax. Usage: " .. (COMMAND_SYNTAX[canonical] or (verb .. " <bots...>")))
                 return
             end
+            if canonical == "list" then
+                local RosterText, RosterErr = fetchRosterText()
+                if RosterText == nil then
+                    Ctx.error(RosterErr or "Failed to fetch bot list.")
+                    return
+                end
+                return RosterText
+            end
+
             local Sent, Err = sendCommandRaw(raw)
             if not Sent then
                 Ctx.error(Err or "Failed to send command to relay.")
