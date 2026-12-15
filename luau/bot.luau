@@ -290,6 +290,24 @@ local function sendOutbound(payload)
     return response ~= nil and response.ok == true
 end
 
+local lastBotNoticeMessage = nil
+local lastBotNoticeAt = 0
+
+local function notifyHost(level, message)
+    local text = tostring(message or "")
+    local now = os.clock()
+    if text == lastBotNoticeMessage and now - lastBotNoticeAt < 10 then
+        return
+    end
+    lastBotNoticeMessage = text
+    lastBotNoticeAt = now
+    sendOutbound({
+        type = "notice",
+        level = level or "info",
+        message = text,
+    })
+end
+
 local function findPlayer(name)
     local wanted = string.lower(trimString(name))
     if wanted == "" then
@@ -1059,6 +1077,7 @@ local function runCommand(command)
         end)
         if not ok then
             warn("[bot] could not kick: " .. tostring(err))
+            notifyHost("error", "could not kick: " .. tostring(err))
         end
         return
     end
@@ -1069,6 +1088,7 @@ local function runCommand(command)
         end)
         if not ok then
             warn("[bot] could not leave: " .. tostring(err))
+            notifyHost("error", "could not leave: " .. tostring(err))
         end
         return
     end
@@ -1104,6 +1124,7 @@ local function followHostLocation(location)
     end)
     if not ok then
         warn("[bot] failed to join host server: " .. tostring(err))
+        notifyHost("error", "failed to join host server: " .. tostring(err))
     end
 end
 
@@ -1210,6 +1231,7 @@ local followRecoveryUntil = 0
 local followLostTicks = 0
 local followNextWanderAt = 0
 local cachedFollowName = nil
+local lastFollowMissingName = nil
 local cachedTargetRoot = nil
 local cachedTargetCharacter = nil
 local cachedOwnCharacter = nil
@@ -1237,6 +1259,14 @@ local function followTick()
                 cachedTargetCharacter = target and target.Character or nil
                 cachedTargetRoot = cachedTargetCharacter and getCharacterRoot(cachedTargetCharacter)
                 cachedFollowName = wantedName
+                if target == nil then
+                	if wantedName ~= lastFollowMissingName then
+                		lastFollowMissingName = wantedName
+                		notifyHost("warn", "follow target not found: " .. wantedName)
+                	end
+                elseif lastFollowMissingName == wantedName then
+                	lastFollowMissingName = nil
+                end
             end
             local targetHumanoid = cachedTargetCharacter and cachedTargetCharacter:FindFirstChildOfClass("Humanoid")
             local targetRoot = cachedTargetRoot
@@ -1278,6 +1308,7 @@ local function followTick()
                         followRecoveryUntil = os.clock() + 4
                         followNextWanderAt = 0
                         Unglue()
+                        notifyHost("warn", "lost network ownership while following, trying to recover")
                     else
                         Glue(targetRoot)
                     end
@@ -1299,6 +1330,7 @@ task.spawn(function()
         local ok, err = pcall(followTick)
         if not ok then
             warn("[bot] follow tick error: " .. tostring(err))
+            notifyHost("error", "follow tick error: " .. tostring(err))
             task.wait()
         end
     end
@@ -1317,6 +1349,7 @@ task.spawn(function()
         print("[bot] auto-restart on teleport queued")
     else
         warn("[bot] queueonteleport unavailable - auto-restart on teleport is disabled on this executor")
+        notifyHost("warn", "queueonteleport unavailable - auto-restart on teleport is disabled on this executor")
     end
 
     while not stopped do
@@ -1381,6 +1414,7 @@ task.spawn(function()
                 failures = failures + 1
                 if failures == 1 or failures % 10 == 0 then
                     warn("[bot] relay sync failed (" .. tostring(failures) .. "), retrying")
+                    notifyHost("error", "relay sync failing (" .. tostring(failures) .. " consecutive failures), retrying")
                 end
             end
             task.wait(2)
@@ -1392,3 +1426,4 @@ task.spawn(function()
         end
     end
 end)
+
