@@ -11120,6 +11120,20 @@ Centurion.register_command("disconnect", {
     end,
 })
 
+Centurion.register_command("destroy", {
+    description = "disconnect all bots, then stop this host (UI + websocket) and disable auto-restart/rejoin",
+    callback = function(Ctx)
+        setAutoRestartDisabled()
+        sendCommandRaw("disconnect")
+        print("[host] destroying host (bots disconnected, auto-restart/rejoin disabled)")
+        stopHost("Destroyed by user")
+        pcall(function()
+            CenturionUI.Unmount()
+        end)
+        return "disconnecting"
+    end,
+})
+
 if sharedState then
     sharedState.BotHostCenturion = Centurion
     sharedState.BotHostSendCommand = function(raw)
