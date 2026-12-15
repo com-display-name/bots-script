@@ -11134,6 +11134,42 @@ Centurion.register_command("destroy", {
     end,
 })
 
+local OriginalHostExecuteText = Centurion.execute_text
+Centurion.execute_text = function(Text)
+    if string.sub(Text, 1, 1) == "." then
+        Text = string.sub(Text, 2)
+    end
+    return OriginalHostExecuteText(Text)
+end
+
+local OriginalHostExecuteCommand = Centurion.execute_command
+Centurion.execute_command = function(Executor, Name, Args, Input)
+    if string.sub(Name, 1, 1) == "." then
+        Name = string.sub(Name, 2)
+    end
+    return OriginalHostExecuteCommand(Executor, Name, Args, Input)
+end
+
+local HostTextChatService = game:GetService("TextChatService")
+HostTextChatService.SendingMessage:Connect(function(Message)
+    local Text = Message.Text
+    if string.sub(Text, 1, 1) ~= "." then
+        return
+    end
+    local First = string.lower(string.match(string.sub(Text, 2), "^%s*(%S*)") or "")
+    if First ~= "bots" and First ~= "list" then
+        return
+    end
+    local Result = Centurion.execute_text("list")
+    if Result and Result.response then
+        if Result.response.success then
+            notify("info", Result.response.message)
+        else
+            notify("error", Result.response.message)
+        end
+    end
+end)
+
 if sharedState then
     sharedState.BotHostCenturion = Centurion
     sharedState.BotHostSendCommand = function(raw)
