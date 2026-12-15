@@ -299,8 +299,8 @@ async function main() {
     assert.ok(hostScript.includes('defineRelayCommand("tpbots"'));
     assert.ok(hostScript.includes('register_command("bots"'));
     assert.ok(hostScript.includes('defineRelayCommand("bring"'));
-    assert.ok(hostScript.includes('registerSelfCommand("glue"'));
-    assert.ok(hostScript.includes('registerSelfCommand("fly"'));
+    assert.ok(hostScript.includes('RegisterCommand("glue"'));
+    assert.ok(hostScript.includes('RegisterCommand("fly"'));
     assert.ok(hostScript.includes('Invalid syntax. Usage:'));
     assert.ok(hostScript.includes('validateRelaySyntax'));
     assert.ok(!hostScript.includes('showAddChat'));

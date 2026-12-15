@@ -11093,702 +11093,4550 @@ Centurion.register_command("bots", {
     end,
 })
 
--- self commands (host player only) -----------------------------------------
-local SelfRunService = game:GetService("RunService")
-local SelfUserInputService = game:GetService("UserInputService")
+local cloneref = cloneref or function<Typename>(Inst : Typename) return Inst :: Typename end
 
-local function registerSelfCommand(name, definition)
-    local callback = definition.callback
-    definition.callback = function(Ctx, ...)
-        local packed = table.pack(...)
-        for i = 1, packed.n do
-            local arg = packed[i]
-            if type(arg) == "number" and arg ~= arg then
-                Ctx.error("NaN is not a valid value.")
-                return
-            end
-        end
-        local ok, result = pcall(callback, Ctx, table.unpack(packed, 1, packed.n))
-        if not ok then
-            Ctx.error(tostring(result))
-            return
-        end
-        return result
-    end
-    Centurion.register_command(name, definition)
+local Players = cloneref(game:GetService("Players")) :: Players
+local RunService = cloneref(game:GetService("RunService")) :: RunService
+local UserInputService = cloneref(game:GetService("UserInputService")) :: UserInputService
+local Stats = cloneref(game:GetService("Stats")) :: Stats
+local HttpService = cloneref(game:GetService("HttpService")) :: HttpService
+local TeleportService = cloneref(game:GetService("TeleportService")) :: TeleportService
+local Lighting = cloneref(game:GetService("Lighting")) :: Lighting
+local StarterGui = cloneref(game:GetService("StarterGui")) :: StarterGui
+local TweenService = cloneref(game:GetService("TweenService")) :: TweenService
+local CoreGui = cloneref(game:GetService("CoreGui")) :: CoreGui
+local TextChatService = cloneref(game:GetService("TextChatService")) :: TextChatService
+local GuiService = cloneref(game:GetService("GuiService")) :: GuiService
+
+local LocalPlayer = Players.LocalPlayer :: Player
+
+
+local State = {
+
+    Noclip = {
+        Enabled = false,
+        Connection = nil :: RBXScriptConnection?,
+        Modified = {} :: { [BasePart]: boolean },
+        DisabledConnections = {} :: { any }
+    },
+
+    Follow = {
+        Target = nil :: Player?,
+        Connection = nil :: RBXScriptConnection?,
+        RemovingConnection = nil :: RBXScriptConnection?
+    },
+
+    View = {
+        Target = nil :: Player?,
+        Connection = nil :: RBXScriptConnection?,
+        OwnConnection = nil :: RBXScriptConnection?,
+        RemovingConnection = nil :: RBXScriptConnection?
+    },
+
+    Glue = {
+        Target = nil :: Player?,
+        Connection = nil :: RBXScriptConnection?,
+        RemovingConnection = nil :: RBXScriptConnection?,
+        Root = nil :: BasePart?,
+        Character = nil :: Model?,
+        Humanoid = nil :: Humanoid?,
+        PreviousPlatformStand = false,
+        SimulationRadius = nil :: number?,
+        TargetCharacter = nil :: Model?,
+        TargetRoot = nil :: BasePart?,
+        AppliedPart = nil :: BasePart?,
+        OriginalPart = nil :: BasePart?,
+        OriginalRef = nil :: any
+    },
+
+    Fly = {
+        Enabled = false,
+        Speed = 50,
+        NoclipForced = false,
+        Humanoid = nil :: Humanoid?,
+        YLevel = nil :: number?,
+        Connection = nil :: RBXScriptConnection?,
+        PlatformStandSaved = false,
+        PreviousPlatformStand = false
+    },
+
+    WalkFling = {
+        Enabled = false,
+        Strength = 100,
+        Thread = nil :: thread?
+    },
+
+    Speed = {
+        Enabled = false,
+        Value = 1,
+        Connection = nil :: RBXScriptConnection?
+    },
+
+    Fling = {
+        Target = nil :: Player?,
+        Strength = nil :: number?,
+        Thread = nil :: thread?,
+        Root = nil :: BasePart?,
+        Humanoid = nil :: Humanoid?,
+        PreviousPlatformStand = false,
+        AppliedPart = nil :: BasePart?,
+        OriginalPart = nil :: BasePart?,
+        ReturnCFrame = nil :: CFrame?,
+        StartedAt = 0
+    },
+
+    OwnershipDebug = {
+        Enabled = false,
+        WasOwned = false,
+        Connection = nil :: RBXScriptConnection?
+    },
+
+    ESP = {
+        Enabled = false,
+        Name = true,
+        Health = true,
+        Distance = true,
+        TeamColor = true,
+        Tracer = false,
+        TracerTeamColor = true,
+        Arrows = false,
+        ArrowsTeamColor = true,
+        Connection = nil :: RBXScriptConnection?,
+        Objects = {} :: { [Player]: any }
+    },
+
+    AlignmentKeys = {
+        Enabled = false,
+        Connection = nil :: RBXScriptConnection?,
+        Emotes = nil :: boolean?
+    },
+
+    InfJump = {
+        Enabled = false,
+        Connection = nil :: RBXScriptConnection?
+    },
+
+    Backflip = {
+        Enabled = false,
+        IsFlipping = false,
+        Connection = nil :: RBXScriptConnection?,
+        FlipConnection = nil :: RBXScriptConnection?,
+        Gyro = nil :: BodyGyro?
+    },
+
+    AutoRejoin = {
+        Enabled = false,
+        Connection = nil :: RBXScriptConnection?,
+        Rejoining = false
+    },
+
+    Float = {
+        Enabled = false,
+        Speed = 10,
+        Connection = nil :: RBXScriptConnection?,
+        YLevel = nil :: number?
+    },
+
+    AntiFling = {
+        Enabled = false,
+        Connection = nil :: RBXScriptConnection?,
+        PreConnection = nil :: RBXScriptConnection?,
+        LastSafe = nil :: CFrame?,
+        LastSafeRotation = nil :: CFrame?,
+        NoclipForced = false
+    },
+
+    Freecam = {
+        Enabled = false,
+        Speed = 50
+    },
+
+    FullBright = {
+        Enabled = false
+    },
+
+    SunRays = {
+        Enabled = false
+    },
+
+    Bloom = {
+        Enabled = false
+    },
+
+    Depth = {
+        Enabled = false
+    },
+
+    LightingColor = {
+        Enabled = false
+    },
+
+    Blur = {
+        Enabled = false
+    },
+
+    LightingTime = {
+        Enabled = false,
+        Value = nil :: number?,
+        Connection = nil :: RBXScriptConnection?
+    },
+
+    SavedTPs = {} :: { [string]: { number } },
+    SavedTPsAll = {} :: { [string]: { [string]: { number } } },
+    SavedTPsPlace = "",
+    Skids = {} :: { [string]: any },
+    SkidWatch = nil :: RBXScriptConnection?,
+
+    Prefix = ".",
+    ChatConnections = {} :: { RBXScriptConnection },
+    ChatDebug = false,
+
+    LastChat = {
+        Text = nil :: string?,
+        At = 0
+    },
+
+    Defaults = {
+        HipHeight = nil :: number?,
+        WalkSpeed = nil :: number?,
+        CameraSubject = nil :: Instance?,
+        CameraType = nil :: Enum.CameraType?,
+        FieldOfView = nil :: number?,
+        CameraMaxZoomDistance = nil :: number?,
+        CameraMode = nil :: Enum.CameraMode?,
+        CameraMinZoomDistance = nil :: number?,
+        Gravity = nil :: number?,
+        Brightness = nil :: number?,
+        FogEnd = nil :: number?,
+        Ambient = nil :: Color3?,
+        OutdoorAmbient = nil :: Color3?,
+        GlobalShadows = nil :: boolean?,
+        SunRaysIntensity = nil :: number?,
+        SunRaysSpread = nil :: number?,
+        SunRaysEnabled = nil :: boolean?,
+        BloomIntensity = nil :: number?,
+        BloomSize = nil :: number?,
+        BloomThreshold = nil :: number?,
+        BloomEnabled = nil :: boolean?,
+        DepthFarIntensity = nil :: number?,
+        DepthFocusDistance = nil :: number?,
+        DepthInFocusRadius = nil :: number?,
+        DepthNearIntensity = nil :: number?,
+        DepthEnabled = nil :: boolean?,
+        ColorSaturation = nil :: number?,
+        ColorBrightness = nil :: number?,
+        ColorTint = nil :: Color3?,
+        ColorEnabled = nil :: boolean?,
+        BlurSize = nil :: number?,
+        BlurEnabled = nil :: boolean?,
+        ClockTime = nil :: number?
+    },
+
+    HipHeight = {
+        Value = nil :: number?
+    },
+
+    WalkSpeed = {
+        Value = nil :: number?
+    },
+
+    RespawnConnection = nil :: RBXScriptConnection?
+
+}
+
+local PlayerArg = Centurion.args.fuzzy_player("player", "Player name, display name, or prefix")
+
+if Centurion.set_skid_filter then
+	Centurion.set_skid_filter(function(Player)
+		return State.Skids[tostring(Player.UserId)] ~= nil
+	end)
 end
 
-local selfNoclipEnabled = false
-local selfNoclipConnection = nil
-local selfNoclipModified = {}
-local selfNoclipLastCharacter = nil
+local OriginalResolveCommand = Centurion.resolve_command
+local OriginalExecuteCommand = Centurion.execute_command
+local OriginalExecuteText = Centurion.execute_text
 
-local function enableSelfNoclip()
-    if selfNoclipEnabled then
-        return
-    end
-    selfNoclipEnabled = true
-    selfNoclipConnection = SelfRunService.Stepped:Connect(function()
-        local character = LP.Character
-        if not character then
-            return
-        end
-        if character ~= selfNoclipLastCharacter then
-            selfNoclipLastCharacter = character
-            table.clear(selfNoclipModified)
-        end
-        for _, part in character:GetDescendants() do
-            if part:IsA("BasePart") or part:IsA("Part") or part:IsA("MeshPart") then
-                selfNoclipModified[part] = true
-                part.CanCollide = false
-                part.CanQuery = false
-                part.CanTouch = false
-            end
-        end
-    end)
+local function StripPrefix(Text: string): string
+	local Prefix = State.Prefix
+	if Text:sub(1, #Prefix) == Prefix then
+		return Text:sub(#Prefix + 1)
+	end
+	return Text
 end
 
-local function disableSelfNoclip()
-    if not selfNoclipEnabled then
-        return
-    end
-    selfNoclipEnabled = false
-    if selfNoclipConnection then
-        selfNoclipConnection:Disconnect()
-        selfNoclipConnection = nil
-    end
-    for part in selfNoclipModified do
-        part.CanCollide = true
-        part.CanQuery = true
-        part.CanTouch = true
-    end
-    table.clear(selfNoclipModified)
+Centurion.resolve_command = function(Text: string)
+	local Stripped = StripPrefix(Text)
+	local Resolution = OriginalResolveCommand(Stripped)
+	if Stripped ~= Text then
+		local Offset = #Text - #Stripped
+		for _, Token in Resolution.tokens do
+			Token.span = vector.create(Token.span.x + Offset, Token.span.y + Offset, Token.span.z)
+		end
+	end
+	return Resolution
 end
 
-registerSelfCommand("noclip", {
-    description = "Noclip",
-    arguments = function()
-        return Centurion.optional(Centurion.args.boolean("value", "on/off"))
-    end,
-    callback = function(Ctx, Value)
-        local target = if Value == nil then not selfNoclipEnabled else Value
-        if target ~= selfNoclipEnabled then
-            if target then
-                enableSelfNoclip()
-            else
-                disableSelfNoclip()
-            end
-        end
-        return "Noclip " .. (selfNoclipEnabled and "on" or "off")
-    end,
-})
-
-local selfFlyEnabled = false
-local selfFlyConnection = nil
-local selfFlySpeed = 50
-local selfFlyNoclipForced = false
-local selfFlyYLevel = nil
-local selfFlyPreviousPlatformStand = false
-local selfFlyPlatformStandSaved = false
-local selfFlyHumanoid = nil
-
-local function setSelfFly(enabled)
-    if enabled == selfFlyEnabled then
-        return
-    end
-    selfFlyEnabled = enabled
-    if enabled then
-        if not selfNoclipEnabled then
-            selfFlyNoclipForced = true
-            enableSelfNoclip()
-        end
-        selfFlyYLevel = nil
-        selfFlyConnection = SelfRunService.PreSimulation:Connect(function(dt)
-            local character = LP.Character
-            local camera = workspace.CurrentCamera
-            if not character or not camera then
-                selfFlyYLevel = nil
-                return
-            end
-            local root = character:FindFirstChild("HumanoidRootPart")
-            if not root then
-                selfFlyYLevel = nil
-                return
-            end
-            if selfFlyNoclipForced and not selfNoclipEnabled then
-                enableSelfNoclip()
-            end
-            if not selfFlyYLevel then
-                selfFlyYLevel = root.Position.Y
-            end
-            local typing = SelfUserInputService:GetFocusedTextBox() ~= nil
-            local vertical = 0
-            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.Space) then
-                vertical += 1
-            end
-            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-                vertical -= 1
-            end
-            selfFlyYLevel += vertical * selfFlySpeed * dt
-            local look = camera.CFrame.LookVector
-            look = Vector3.new(look.X, 0, look.Z)
-            if look.Magnitude > 0 then
-                look = look.Unit
-            end
-            local right = camera.CFrame.RightVector
-            right = Vector3.new(right.X, 0, right.Z)
-            if right.Magnitude > 0 then
-                right = right.Unit
-            end
-            local move = Vector3.zero
-            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.W) then
-                move += look
-            end
-            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.S) then
-                move -= look
-            end
-            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.D) then
-                move += right
-            end
-            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.A) then
-                move -= right
-            end
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-            root.CFrame += move * selfFlySpeed * dt
-            root.CFrame += Vector3.new(0, selfFlyYLevel - root.Position.Y, 0)
-            local humanoid = character:FindFirstChildOfClass("Humanoid")
-            if humanoid and selfFlyHumanoid ~= humanoid then
-                selfFlyHumanoid = humanoid
-                selfFlyPreviousPlatformStand = humanoid.PlatformStand
-                selfFlyPlatformStandSaved = true
-            end
-            if humanoid and not humanoid.PlatformStand then
-                humanoid.PlatformStand = true
-            end
-            root.CFrame = CFrame.new(root.CFrame.Position) * (camera.CFrame - camera.CFrame.Position)
-        end)
-    else
-        selfFlyYLevel = nil
-        if selfFlyConnection then
-            selfFlyConnection:Disconnect()
-            selfFlyConnection = nil
-        end
-        if selfFlyNoclipForced then
-            selfFlyNoclipForced = false
-            disableSelfNoclip()
-        end
-        if selfFlyPlatformStandSaved then
-            local character = LP.Character
-            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            if humanoid then
-                humanoid.PlatformStand = selfFlyPreviousPlatformStand
-            end
-            selfFlyPlatformStandSaved = false
-        end
-        selfFlyHumanoid = nil
-    end
+Centurion.execute_command = function(Executor: Player, Name: string, Args: { string }?, Input: string?)
+	if Name:sub(1, #State.Prefix) == State.Prefix then
+		Name = Name:sub(#State.Prefix + 1)
+	end
+	return OriginalExecuteCommand(Executor, Name, Args, Input)
 end
 
-registerSelfCommand("fly", {
-    description = "Fly",
-    arguments = function()
-        return Centurion.optional(Centurion.args.boolean("value", "on/off")),
-            Centurion.optional(Centurion.args.number("speed", "Fly speed"))
-    end,
-    callback = function(Ctx, Value, Speed)
-        if Speed then
-            if Speed <= 0 then
-                Ctx.error("Fly speed must be above 0.")
-                return
-            end
-            selfFlySpeed = Speed
-        end
-        local target = if Value == nil then not selfFlyEnabled else Value
-        setSelfFly(target)
-        return "Fly " .. (selfFlyEnabled and "on" or "off") .. " (speed " .. tostring(selfFlySpeed) .. ")"
-    end,
-})
-
-local selfFloatEnabled = false
-local selfFloatConnection = nil
-local selfFloatSpeed = 10
-local selfFloatYLevel = nil
-
-local function setSelfFloat(enabled)
-    if enabled == selfFloatEnabled then
-        return
-    end
-    selfFloatEnabled = enabled
-    if enabled then
-        selfFloatYLevel = nil
-        selfFloatConnection = SelfRunService.Stepped:Connect(function(dt)
-            local character = LP.Character
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-            if not root then
-                selfFloatYLevel = nil
-                return
-            end
-            if not selfFloatYLevel then
-                selfFloatYLevel = root.Position.Y
-            end
-            local typing = SelfUserInputService:GetFocusedTextBox() ~= nil
-            local vertical = 0
-            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.Space) then
-                vertical += 1
-            end
-            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-                vertical -= 1
-            end
-            selfFloatYLevel = math.clamp(selfFloatYLevel + vertical * (selfFloatSpeed / 5000) * dt, -10000, 10000)
-            local vel = root.AssemblyLinearVelocity
-            root.AssemblyLinearVelocity = Vector3.new(vel.X, 0, vel.Z)
-            root.CFrame += Vector3.new(0, selfFloatYLevel - root.Position.Y, 0)
-        end)
-    else
-        selfFloatYLevel = nil
-        if selfFloatConnection then
-            selfFloatConnection:Disconnect()
-            selfFloatConnection = nil
-        end
-    end
+Centurion.execute_text = function(Text: string)
+	return OriginalExecuteText(StripPrefix(Text))
 end
 
-registerSelfCommand("float", {
-    description = "Float",
-    arguments = function()
-        return Centurion.optional(Centurion.args.boolean("value", "on/off")),
-            Centurion.optional(Centurion.args.number("speed", "Float height speed (default 10)"))
-    end,
-    callback = function(Ctx, Value, Speed)
-        if Speed then
-            if Speed <= 0 then
-                Ctx.error("Float speed must be above 0.")
-                return
-            end
-            selfFloatSpeed = Speed
-        end
-        local target = if Value == nil then not selfFloatEnabled else Value
-        setSelfFloat(target)
-        return "Float " .. (selfFloatEnabled and "on" or "off") .. " (speed " .. tostring(selfFloatSpeed) .. ")"
-    end,
-})
-
-local selfSpeedEnabled = false
-local selfSpeedConnection = nil
-local selfSpeedValue = 1
-
-local function setSelfSpeed(enabled)
-    if enabled == selfSpeedEnabled then
-        return
-    end
-    selfSpeedEnabled = enabled
-    if enabled then
-        selfSpeedConnection = SelfRunService.Stepped:Connect(function()
-            if SelfUserInputService:GetFocusedTextBox() ~= nil then
-                return
-            end
-            local character = LP.Character
-            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-            if not humanoid or not root then
-                return
-            end
-            root.CFrame += humanoid.MoveDirection * selfSpeedValue
-        end)
-    else
-        if selfSpeedConnection then
-            selfSpeedConnection:Disconnect()
-            selfSpeedConnection = nil
-        end
-    end
-end
-
-registerSelfCommand("speed", {
-    description = "Speed",
-    arguments = function()
-        return Centurion.optional(Centurion.args.boolean("value", "on/off")),
-            Centurion.optional(Centurion.args.number("speed", "Speed in studs per frame (default 1)"))
-    end,
-    callback = function(Ctx, Value, Speed)
-        if Speed then
-            if Speed <= 0 then
-                Ctx.error("Speed must be above 0.")
-                return
-            end
-            selfSpeedValue = Speed
-        end
-        local target = if Value == nil then not selfSpeedEnabled else Value
-        setSelfSpeed(target)
-        return "Speed " .. (selfSpeedEnabled and "on" or "off") .. " (value " .. tostring(selfSpeedValue) .. ")"
-    end,
-})
-
-local selfWalkSpeedValue = nil
-local selfWalkSpeedDefault = nil
-
-LP.CharacterAdded:Connect(function(character)
-    if selfWalkSpeedValue == nil then
-        return
-    end
-    local humanoid = character:WaitForChild("Humanoid", 10)
-    if humanoid then
-        humanoid.WalkSpeed = selfWalkSpeedValue
-    end
+State.RespawnConnection = LocalPlayer.CharacterAdded:Connect(function(Character)
+	local Humanoid = Character:WaitForChild("Humanoid", 10) :: Humanoid?
+	if not Humanoid then
+		return
+	end
+	if State.HipHeight.Value ~= nil then
+		Humanoid.HipHeight = State.HipHeight.Value
+	end
+	if State.WalkSpeed.Value ~= nil then
+		Humanoid.WalkSpeed = State.WalkSpeed.Value
+	end
 end)
 
-registerSelfCommand("walkspeed", {
-    description = "WalkSpeed",
-    arguments = function()
-        return Centurion.optional(Centurion.args.number("speed", "Walk speed to set"))
-    end,
-    callback = function(Ctx, Speed)
-        local character = LP.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not humanoid then
-            Ctx.error("No character found.")
-            return
-        end
-        if selfWalkSpeedDefault == nil then
-            selfWalkSpeedDefault = humanoid.WalkSpeed
-        end
-        local amount = Speed or selfWalkSpeedDefault
-        selfWalkSpeedValue = Speed
-        humanoid.WalkSpeed = amount
-        if Speed then
-            return "WalkSpeed set to " .. tostring(amount)
-        end
-        return "WalkSpeed restored to " .. tostring(amount)
-    end,
-})
+local function Notify(Title: string, Text: string, Kind: string?)
+	local Theme = CenturionUI.Themes.mocha
+	local Accent = Theme.highlight
+	if Kind == "error" then
+		Accent = Theme.error
+	elseif Kind == "success" then
+		Accent = Theme.success
+	end
 
-registerSelfCommand({ "tp", "to" }, {
-    description = "Teleport",
-    arguments = function()
-        return Centurion.args.fuzzy_player("target", "Player")
-    end,
-    callback = function(Ctx, Target)
-        local character = LP.Character
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        if not root then
-            Ctx.error("No character found.")
-            return
-        end
-        local targetCharacter = Target.Character
-        local targetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
-        if not targetRoot then
-            Ctx.error(Target.Name .. " has no character.")
-            return
-        end
-        root.CFrame = targetRoot.CFrame
-        return "Teleported to " .. Target.Name
-    end,
-})
+	local PlayerGui = LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 
-registerSelfCommand({ "respawn", "reset" }, {
-    description = "Respawn",
-    callback = function(Ctx)
-        local character = LP.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not humanoid then
-            Ctx.error("No character found.")
-            return
-        end
-        humanoid.Health = 0
-        return "Resetting..."
-    end,
-})
+	local Containers: { Instance } = { PlayerGui }
+	if typeof(gethui) == "function" then
+		local Ok, Hui = pcall(gethui)
+		if Ok and Hui then
+			table.insert(Containers, 1, Hui :: Instance)
+		end
+	end
+	table.insert(Containers, if Containers[1] == PlayerGui then 1 else 2, CoreGui)
 
-registerSelfCommand("jump", {
-    description = "Jump",
-    callback = function(Ctx)
-        local character = LP.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not humanoid then
-            Ctx.error("No character found.")
-            return
-        end
-        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-        return "Jumping"
-    end,
-})
+	local Gui: ScreenGui? = nil
+	for _, Container in Containers do
+		local Existing = Container:FindFirstChild("CenturionNotifications")
+		if Existing then
+			Gui = Existing :: ScreenGui
+			break
+		end
+	end
+	if not Gui then
+		Gui = Instance.new("ScreenGui")
+		Gui.Name = "CenturionNotifications"
+		Gui.ResetOnSpawn = false
+		Gui.DisplayOrder = 1001
+		for _, Container in Containers do
+			if pcall(function()
+				Gui.Parent = Container
+			end) then
+				break
+			end
+		end
 
-registerSelfCommand("sit", {
-    description = "Sit",
-    arguments = function()
-        return Centurion.optional(Centurion.args.boolean("value", "on/off"))
-    end,
-    callback = function(Ctx, Value)
-        local character = LP.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not humanoid then
-            Ctx.error("No character found.")
-            return
-        end
-        local target = if Value == nil then not humanoid.Sit else Value
-        humanoid.Sit = target
-        return "Sit " .. (target and "on" or "off")
-    end,
-})
+		local Container = Instance.new("Frame")
+		Container.Name = "Container"
+		Container.AnchorPoint = Vector2.new(1, 0)
+		Container.Position = UDim2.new(1, -16, 0, 16)
+		Container.Size = UDim2.fromScale(0, 0)
+		Container.AutomaticSize = Enum.AutomaticSize.XY
+		Container.BackgroundTransparency = 1
+		Container.Parent = Gui
 
-local selfInfJumpEnabled = false
-local selfInfJumpConnection = nil
+		local ContainerLayout = Instance.new("UIListLayout")
+		ContainerLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+		ContainerLayout.Padding = UDim.new(0, 8)
+		ContainerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		ContainerLayout.Parent = Container
+	end
 
-registerSelfCommand("infjump", {
-    description = "Infinite jump",
-    arguments = function()
-        return Centurion.optional(Centurion.args.boolean("value", "on/off"))
-    end,
-    callback = function(Ctx, Value)
-        local target = if Value == nil then not selfInfJumpEnabled else Value
-        if target ~= selfInfJumpEnabled then
-            selfInfJumpEnabled = target
-            if target then
-                selfInfJumpConnection = SelfUserInputService.JumpRequest:Connect(function()
-                    local character = LP.Character
-                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-                    if humanoid and humanoid.FloorMaterial == Enum.Material.Air then
-                        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-                    end
-                end)
-            else
-                if selfInfJumpConnection then
-                    selfInfJumpConnection:Disconnect()
-                    selfInfJumpConnection = nil
-                end
-            end
-        end
-        return "InfJump " .. (selfInfJumpEnabled and "on" or "off")
-    end,
-})
+	local Container = Gui:WaitForChild("Container") :: Frame
 
-local selfGlueTarget = nil
-local selfGlueConnection = nil
-local selfGlueRemovingConnection = nil
-local selfGlueRoot = nil
-local selfGlueCharacter = nil
-local selfGlueHumanoid = nil
-local selfGluePreviousPlatformStand = false
-local selfGlueSimulationRadius = nil
-local selfGlueTargetCharacter = nil
-local selfGlueTargetRoot = nil
-local selfGlueAppliedPart = nil
-local selfGlueOriginalPart = nil
-local selfGlueOriginalRef = nil
-local selfGlueHandle = nil
-local selfGlueHandlePart = nil
+	local Toasts = 0
+	for _, Child in Container:GetChildren() do
+		if Child:IsA("TextButton") then
+			Toasts += 1
+		end
+	end
+	if Toasts >= 5 then
+		for _, Child in Container:GetChildren() do
+			if Child:IsA("TextButton") then
+				Child:Destroy()
+				break
+			end
+		end
+	end
 
-local function unglueSelf()
-    selfGlueTarget = nil
-    if selfGlueConnection then
-        selfGlueConnection:Disconnect()
-        selfGlueConnection = nil
-    end
-    if selfGlueRemovingConnection then
-        selfGlueRemovingConnection:Disconnect()
-        selfGlueRemovingConnection = nil
-    end
-    if selfGlueRoot and selfGlueRoot.Parent then
-        selfGlueRoot.AssemblyLinearVelocity = Vector3.zero
-        selfGlueRoot.AssemblyAngularVelocity = Vector3.zero
-    end
-    if selfGlueRoot and selfGlueOriginalPart and type(sethiddenproperty) == "function" then
-        sethiddenproperty(selfGlueRoot, "PhysicsRepRootPart", selfGlueOriginalPart)
-    end
-    if selfGlueRoot and type(sethiddenproperty) == "function" then
-        if selfGlueOriginalRef ~= nil then
-            pcall(sethiddenproperty, selfGlueRoot, "PhysicsRepRootRef", selfGlueOriginalRef)
-        elseif selfGlueOriginalPart and type(InstanceHandle) == "table" and type(InstanceHandle.new) == "function" then
-            pcall(sethiddenproperty, selfGlueRoot, "PhysicsRepRootRef", InstanceHandle.new(selfGlueOriginalPart))
-        end
-    end
-    if selfGlueRoot and selfGlueRoot.Parent then
-        selfGlueRoot.CFrame = selfGlueRoot.CFrame
-        selfGlueRoot.AssemblyLinearVelocity = Vector3.zero
-        selfGlueRoot.AssemblyAngularVelocity = Vector3.zero
-    end
-    if selfGlueHumanoid and selfGlueHumanoid.Parent then
-        selfGlueHumanoid.PlatformStand = selfGluePreviousPlatformStand
-    end
-    if selfGlueSimulationRadius ~= nil then
-        pcall(function()
-            LP.SimulationRadius = selfGlueSimulationRadius
-        end)
-    end
-    selfGlueRoot = nil
-    selfGlueCharacter = nil
-    selfGlueHumanoid = nil
-    selfGluePreviousPlatformStand = false
-    selfGlueSimulationRadius = nil
-    selfGlueTargetCharacter = nil
-    selfGlueTargetRoot = nil
-    selfGlueAppliedPart = nil
-    selfGlueOriginalPart = nil
-    selfGlueOriginalRef = nil
-    selfGlueHandle = nil
-    selfGlueHandlePart = nil
+	local Toast = Instance.new("TextButton")
+	Toast.Name = "Toast"
+	Toast.AutoButtonColor = false
+	Toast.Text = ""
+	Toast.Size = UDim2.fromOffset(320, 0)
+	Toast.AutomaticSize = Enum.AutomaticSize.Y
+	Toast.BackgroundColor3 = Theme.surface
+	Toast.BackgroundTransparency = 1
+	Toast.LayoutOrder = math.floor(os.clock() * 1000)
+	Toast.Parent = Container
+
+	local Corner = Instance.new("UICorner")
+	Corner.CornerRadius = UDim.new(0, 8)
+	Corner.Parent = Toast
+
+	local Stroke = Instance.new("UIStroke")
+	Stroke.Color = Accent
+	Stroke.Thickness = 2
+	Stroke.Transparency = 1
+	Stroke.Parent = Toast
+
+	local Padding = Instance.new("UIPadding")
+	Padding.PaddingLeft = UDim.new(0, 12)
+	Padding.PaddingRight = UDim.new(0, 12)
+	Padding.PaddingTop = UDim.new(0, 10)
+	Padding.PaddingBottom = UDim.new(0, 10)
+	Padding.Parent = Toast
+
+	local Layout = Instance.new("UIListLayout")
+	Layout.Padding = UDim.new(0, 4)
+	Layout.SortOrder = Enum.SortOrder.LayoutOrder
+	Layout.Parent = Toast
+
+	local TitleLabel = Instance.new("TextLabel")
+	TitleLabel.Name = "Title"
+	TitleLabel.BackgroundTransparency = 1
+	TitleLabel.TextTransparency = 1
+	TitleLabel.Size = UDim2.new(1, 0, 0, 0)
+	TitleLabel.AutomaticSize = Enum.AutomaticSize.Y
+	TitleLabel.FontFace = Font.fromName("Gotham", Enum.FontWeight.Bold)
+	TitleLabel.TextSize = 16
+	TitleLabel.TextColor3 = Theme.text
+	TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	TitleLabel.TextWrapped = true
+	TitleLabel.Text = Title
+	TitleLabel.LayoutOrder = 1
+	TitleLabel.Parent = Toast
+
+	local TextLabel = Instance.new("TextLabel")
+	TextLabel.Name = "Text"
+	TextLabel.BackgroundTransparency = 1
+	TextLabel.TextTransparency = 1
+	TextLabel.Size = UDim2.new(1, 0, 0, 0)
+	TextLabel.AutomaticSize = Enum.AutomaticSize.Y
+	TextLabel.FontFace = Font.fromName("Gotham", Enum.FontWeight.Regular)
+	TextLabel.TextSize = 14
+	TextLabel.TextColor3 = Theme.subtext
+	TextLabel.TextXAlignment = Enum.TextXAlignment.Left
+	TextLabel.TextWrapped = true
+	TextLabel.Text = Text
+	TextLabel.LayoutOrder = 2
+	TextLabel.Parent = Toast
+
+	local Dismissed = false
+	local function Dismiss()
+		if Dismissed or not Toast.Parent then
+			return
+		end
+		Dismissed = true
+		local FadeInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		local Fade = TweenService:Create(Toast, FadeInfo, {
+			BackgroundTransparency = 1,
+		})
+		TweenService:Create(TitleLabel, FadeInfo, {
+			TextTransparency = 1,
+		}):Play()
+		TweenService:Create(TextLabel, FadeInfo, {
+			TextTransparency = 1,
+		}):Play()
+		TweenService:Create(Stroke, FadeInfo, {
+			Transparency = 1,
+		}):Play()
+		Fade:Play()
+		Fade.Completed:Wait()
+		Toast:Destroy()
+	end
+
+	Toast.Activated:Connect(Dismiss)
+	task.delay(6, Dismiss)
+
+	local FadeInInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(Toast, FadeInInfo, {
+		BackgroundTransparency = 0.05,
+	}):Play()
+	TweenService:Create(TitleLabel, FadeInInfo, {
+		TextTransparency = 0,
+	}):Play()
+	TweenService:Create(TextLabel, FadeInInfo, {
+		TextTransparency = 0,
+	}):Play()
+	TweenService:Create(Stroke, FadeInInfo, {
+		Transparency = 0.4,
+	}):Play()
 end
 
-registerSelfCommand("glue", {
-    description = "Glue",
-    arguments = function()
-        return Centurion.optional(Centurion.args.fuzzy_player("target", "Player"))
-    end,
-    callback = function(Ctx, Target)
-        if Target == nil then
-            unglueSelf()
-            return "Glue off"
-        end
-
-        if selfGlueConnection then
-            selfGlueConnection:Disconnect()
-            selfGlueConnection = nil
-        end
-        if selfGlueRemovingConnection then
-            selfGlueRemovingConnection:Disconnect()
-            selfGlueRemovingConnection = nil
-        end
-        selfGlueTarget = Target
-        selfGlueAppliedPart = nil
-
-        local setHidden = sethiddenproperty
-        selfGlueConnection = SelfRunService.PreSimulation:Connect(function()
-            local character = LP.Character
-            if character ~= selfGlueCharacter then
-                selfGlueCharacter = character
-                selfGlueRoot = character and character:FindFirstChild("HumanoidRootPart")
-                selfGlueHumanoid = character and character:FindFirstChildOfClass("Humanoid")
-                if selfGlueHumanoid then
-                    selfGluePreviousPlatformStand = selfGlueHumanoid.PlatformStand
-                end
-                selfGlueAppliedPart = nil
-                if selfGlueSimulationRadius == nil then
-                    selfGlueSimulationRadius = LP.SimulationRadius
-                end
-                pcall(function()
-                    LP.SimulationRadius = math.huge
-                end)
-                if selfGlueRoot and type(gethiddenproperty) == "function" then
-                    local ok, original = pcall(gethiddenproperty, selfGlueRoot, "PhysicsRepRootPart")
-                    if ok and type(original) == "Instance" then
-                        selfGlueOriginalPart = original
-                    end
-                    local okRef, originalRef = pcall(gethiddenproperty, selfGlueRoot, "PhysicsRepRootRef")
-                    if okRef then
-                        selfGlueOriginalRef = originalRef
-                    end
-                end
-            end
-
-            local targetCharacter = Target.Character
-            if targetCharacter ~= selfGlueTargetCharacter then
-                selfGlueTargetCharacter = targetCharacter
-                selfGlueTargetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
-            end
-
-            local root = selfGlueRoot
-            local targetPart = selfGlueTargetRoot
-            if not root or not targetPart or not root.Parent or not targetPart.Parent then
-                return
-            end
-
-            if selfGlueHumanoid and selfGlueHumanoid.Parent and not selfGlueHumanoid.PlatformStand then
-                selfGlueHumanoid.PlatformStand = true
-            end
-
-            local glueOffset = targetPart.CFrame.LookVector * 2
-            local glueDest = CFrame.new(targetPart.Position - glueOffset) * (targetPart.CFrame - targetPart.CFrame.Position)
-            root.CFrame = glueDest
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-
-            local repNeedsApply = selfGlueAppliedPart ~= targetPart
-            if not repNeedsApply and type(gethiddenproperty) == "function" then
-                local okPart, currentPart = pcall(gethiddenproperty, root, "PhysicsRepRootPart")
-                local okRef, currentRef = pcall(gethiddenproperty, root, "PhysicsRepRootRef")
-                if (okPart and currentPart ~= targetPart) or (okRef and currentRef == nil and selfGlueHandle ~= nil) then
-                    repNeedsApply = true
-                end
-            end
-
-            if repNeedsApply and type(setHidden) == "function" then
-                if selfGlueOriginalPart then
-                    pcall(setHidden, root, "PhysicsRepRootPart", selfGlueOriginalPart)
-                end
-                if selfGlueOriginalRef ~= nil then
-                    pcall(setHidden, root, "PhysicsRepRootRef", selfGlueOriginalRef)
-                end
-
-                if type(InstanceHandle) == "table" and type(InstanceHandle.new) == "function" then
-                    if selfGlueHandlePart ~= targetPart or selfGlueHandle == nil then
-                        local ok, handle = pcall(InstanceHandle.new, targetPart)
-                        selfGlueHandle = if ok then handle else nil
-                        selfGlueHandlePart = if ok and handle ~= nil then targetPart else nil
-                    end
-                    if selfGlueHandle ~= nil then
-                        pcall(setHidden, root, "PhysicsRepRootRef", selfGlueHandle)
-                    end
-                end
-                if pcall(setHidden, root, "PhysicsRepRootPart", targetPart) then
-                    selfGlueAppliedPart = targetPart
-                end
-
-                root.CFrame = glueDest
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-            end
-        end)
-
-        selfGlueRemovingConnection = Players.PlayerRemoving:Connect(function(Player)
-            if Player ~= Target then
-                return
-            end
-            unglueSelf()
-        end)
-
-        return "Glued to " .. Target.Name
-    end,
-})
-
-local function stopAllSelf()
-    setSelfFly(false)
-    setSelfFloat(false)
-    setSelfSpeed(false)
-    unglueSelf()
-    disableSelfNoclip()
-    if selfInfJumpConnection then
-        selfInfJumpConnection:Disconnect()
-        selfInfJumpConnection = nil
-    end
-    selfInfJumpEnabled = false
+local function SaveSettings()
+	if typeof(writefile) ~= "function" then
+		return
+	end
+	if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder("Centurion") then
+		makefolder("Centurion")
+	end
+	local SettingsData = {
+		Prefix = State.Prefix,
+		ESP = {
+			Enabled = State.ESP.Enabled,
+			Name = State.ESP.Name,
+			Health = State.ESP.Health,
+			Distance = State.ESP.Distance,
+			TeamColor = State.ESP.TeamColor,
+			Tracer = State.ESP.Tracer,
+			TracerTeamColor = State.ESP.TracerTeamColor,
+			Arrows = State.ESP.Arrows,
+			ArrowsTeamColor = State.ESP.ArrowsTeamColor,
+		},
+		FlySpeed = State.Fly.Speed,
+		SpeedValue = State.Speed.Value,
+		FloatSpeed = State.Float.Speed,
+		FreecamSpeed = State.Freecam.Speed,
+		WalkFlingStrength = State.WalkFling.Strength,
+		FullBright = State.FullBright.Enabled,
+		SunRays = State.SunRays.Enabled,
+		Bloom = State.Bloom.Enabled,
+		Depth = State.Depth.Enabled,
+		LightingColor = State.LightingColor.Enabled,
+		Blur = State.Blur.Enabled,
+		LightingTime = State.LightingTime.Enabled,
+		ClockTimeValue = State.LightingTime.Value,
+		AutoRejoin = State.AutoRejoin.Enabled,
+		AntiFling = State.AntiFling.Enabled,
+		Defaults = {
+			HipHeight = State.Defaults.HipHeight,
+			WalkSpeed = State.Defaults.WalkSpeed,
+			CameraType = if State.Defaults.CameraType then State.Defaults.CameraType.Name else nil,
+			FieldOfView = State.Defaults.FieldOfView,
+			CameraMaxZoomDistance = State.Defaults.CameraMaxZoomDistance,
+			CameraMinZoomDistance = State.Defaults.CameraMinZoomDistance,
+			Gravity = State.Defaults.Gravity,
+			CameraMode = if State.Defaults.CameraMode then State.Defaults.CameraMode.Name else nil,
+			Brightness = State.Defaults.Brightness,
+			FogEnd = State.Defaults.FogEnd,
+			GlobalShadows = State.Defaults.GlobalShadows,
+			Ambient = if State.Defaults.Ambient then { State.Defaults.Ambient.R, State.Defaults.Ambient.G, State.Defaults.Ambient.B } else nil,
+			OutdoorAmbient = if State.Defaults.OutdoorAmbient then { State.Defaults.OutdoorAmbient.R, State.Defaults.OutdoorAmbient.G, State.Defaults.OutdoorAmbient.B } else nil,
+			SunRaysIntensity = State.Defaults.SunRaysIntensity,
+			SunRaysSpread = State.Defaults.SunRaysSpread,
+			SunRaysEnabled = State.Defaults.SunRaysEnabled,
+			BloomIntensity = State.Defaults.BloomIntensity,
+			BloomSize = State.Defaults.BloomSize,
+			BloomThreshold = State.Defaults.BloomThreshold,
+			BloomEnabled = State.Defaults.BloomEnabled,
+			DepthFarIntensity = State.Defaults.DepthFarIntensity,
+			DepthFocusDistance = State.Defaults.DepthFocusDistance,
+			DepthInFocusRadius = State.Defaults.DepthInFocusRadius,
+			DepthNearIntensity = State.Defaults.DepthNearIntensity,
+			DepthEnabled = State.Defaults.DepthEnabled,
+			ColorSaturation = State.Defaults.ColorSaturation,
+			ColorBrightness = State.Defaults.ColorBrightness,
+			ColorTint = if State.Defaults.ColorTint then { State.Defaults.ColorTint.R, State.Defaults.ColorTint.G, State.Defaults.ColorTint.B } else nil,
+			ColorEnabled = State.Defaults.ColorEnabled,
+			BlurSize = State.Defaults.BlurSize,
+			BlurEnabled = State.Defaults.BlurEnabled,
+			ClockTime = State.Defaults.ClockTime,
+		},
+	}
+	pcall(writefile, "Centurion/Settings.json", HttpService:JSONEncode(SettingsData))
 end
 
 
+local ContextActionService = cloneref(game:GetService("ContextActionService")) :: ContextActionService
+local Settings = UserSettings()
+local GameSettings = Settings.GameSettings
 
-local function commandListText()
-    local groups = {}
-    for name, command in Centurion.registry.commands do
-        local names = groups[command]
-        if not names then
-            names = {}
-            groups[command] = names
-        end
-        table.insert(names, name)
-    end
-    local lines = {}
-    for command, names in groups do
-        table.sort(names)
-        local line = table.concat(names, ", ")
-        if command.description and command.description ~= "" then
-            line = line .. " — " .. command.description
-        end
-        table.insert(lines, line)
-    end
-    table.sort(lines, function(a, b)
-        return string.lower(a) < string.lower(b)
-    end)
-    return "Commands (" .. tostring(#lines) .. "):\n" .. table.concat(lines, "\n")
+
+local Camera = workspace.CurrentCamera
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	local NewCamera = workspace.CurrentCamera
+	if NewCamera then
+		Camera = NewCamera
+	end
+end)
+
+
+
+------------------------------------------------------------------------
+
+
+
+------------------------------------------------------------------------
+
+local Spring = {} do
+	Spring.__index = Spring
+
+	function Spring.new(Freq, Pos)
+		local self = setmetatable({}, Spring)
+		self.f = Freq
+		self.p = Pos
+		self.v = Pos*0
+		return self
+	end
+
+	function Spring:Update(Dt, Goal)
+		local F = self.f*2*math.pi
+		local P0 = self.p
+		local V0 = self.v
+
+		local Offset = Goal - P0
+		local Decay = math.exp(-F*Dt)
+
+		local P1 = Goal + (V0*Dt - Offset*(F*Dt + 1))*Decay
+		local V1 = (F*Dt*(Offset*F - V0) + V0)*Decay
+
+		self.p = P1
+		self.v = V1
+
+		return P1
+	end
+
+	function Spring:Reset(Pos)
+		self.p = Pos
+		self.v = Pos*0
+	end
 end
+
+------------------------------------------------------------------------
+
+local CameraPos = Vector3.new()
+local CameraRot = Vector2.new()
+local CameraFov = 0
+
+local VelSpring = Spring.new(1.5, Vector3.new())
+local PanSpring = Spring.new(8.0, Vector2.new())
+local FovSpring = Spring.new(4.0, 0)
+
+------------------------------------------------------------------------
+
+local Input = {} do
+	local ThumbstickCurve do
+
+		local function FCurve(X)
+			return (math.exp(2.0*X) - 1)/(math.exp(2.0) - 1)
+		end
+
+		local function FDeadzone(X)
+			return FCurve((X - 0.15)/(1 - 0.15))
+		end
+
+		function ThumbstickCurve(X)
+			return math.sign(X)*math.clamp(FDeadzone(math.abs(X)), 0, 1)
+		end
+	end
+
+	local Gamepad = {
+		ButtonX = 0,
+		ButtonY = 0,
+		DPadDown = 0,
+		DPadUp = 0,
+		ButtonL2 = 0,
+		ButtonR2 = 0,
+		Thumbstick1 = Vector2.new(),
+		Thumbstick2 = Vector2.new(),
+	}
+
+	local Keyboard = {
+		W = 0,
+		A = 0,
+		S = 0,
+		D = 0,
+		E = 0,
+		Q = 0,
+		U = 0,
+		H = 0,
+		J = 0,
+		K = 0,
+		I = 0,
+		Y = 0,
+		Up = 0,
+		Down = 0,
+		LeftShift = 0,
+		RightShift = 0,
+	}
+
+	local Mouse = {
+		Delta = Vector2.new(),
+		MouseWheel = 0,
+	}
+
+
+	local NavSpeed = 1
+
+	function Input.Vel(Dt)
+		NavSpeed = math.clamp(NavSpeed + Dt*(Keyboard.Up - Keyboard.Down)*0.75, 0.01, 4)
+
+		local KGamepad = Vector3.new(
+			ThumbstickCurve(Gamepad.Thumbstick1.X),
+			ThumbstickCurve(Gamepad.ButtonR2) - ThumbstickCurve(Gamepad.ButtonL2),
+			ThumbstickCurve(-Gamepad.Thumbstick1.Y)
+		)*Vector3.new(1, 1, 1)
+
+		local KKeyboard = Vector3.new(
+			Keyboard.D - Keyboard.A + Keyboard.K - Keyboard.H,
+			Keyboard.E - Keyboard.Q + Keyboard.I - Keyboard.Y,
+			Keyboard.S - Keyboard.W + Keyboard.J - Keyboard.U
+		)*Vector3.new(1, 1, 1)
+
+		local Shift = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+
+		return (KGamepad + KKeyboard)*(NavSpeed*(Shift and 0.25 or 1))
+	end
+
+	function Input.Pan(Dt)
+		local KGamepad = Vector2.new(
+			ThumbstickCurve(Gamepad.Thumbstick2.Y),
+			ThumbstickCurve(-Gamepad.Thumbstick2.X)
+		)*(Vector2.new(1, 1)*(math.pi/8))
+		local KMouse = Mouse.Delta*(Vector2.new(1, 1)*(math.pi/64))
+		if Dt > 0 then
+			KMouse = (Mouse.Delta/Dt)*((Vector2.new(1, 1)*(math.pi/64))/60)
+		end
+		Mouse.Delta = Vector2.new()
+		return KGamepad + KMouse
+	end
+
+	function Input.Fov(Dt)
+		local KGamepad = (Gamepad.ButtonX - Gamepad.ButtonY)*0.25
+		local KMouse = Mouse.MouseWheel*1.0
+		if Dt > 0 then
+			KMouse = (Mouse.MouseWheel/Dt)*(1.0/60)
+		end
+		Mouse.MouseWheel = 0
+		return KGamepad + KMouse
+	end
+
+	do
+		local function Keypress(Action, State, Input)
+			Keyboard[Input.KeyCode.Name] = State == Enum.UserInputState.Begin and 1 or 0
+			return Enum.ContextActionResult.Sink
+		end
+
+		local function GpButton(Action, State, Input)
+			Gamepad[Input.KeyCode.Name] = State == Enum.UserInputState.Begin and 1 or 0
+			return Enum.ContextActionResult.Sink
+		end
+
+		local function MousePan(Action, State, Input)
+			local Delta = Input.Delta
+			Mouse.Delta += Vector2.new(-Delta.y, -Delta.x)
+			return Enum.ContextActionResult.Sink
+		end
+
+		local function Thumb(Action, State, Input)
+			Gamepad[Input.KeyCode.Name] = Input.Position
+			return Enum.ContextActionResult.Sink
+		end
+
+		local function Trigger(Action, State, Input)
+			Gamepad[Input.KeyCode.Name] = Input.Position.z
+			return Enum.ContextActionResult.Sink
+		end
+
+		local function MouseWheel(Action, State, Input)
+			Mouse[Input.UserInputType.Name] += -Input.Position.z
+			return Enum.ContextActionResult.Sink
+		end
+
+		local function Zero(T)
+			for K, V in pairs(T) do
+				T[K] = V*0
+			end
+		end
+
+		function Input.StartCapture()
+			ContextActionService:BindActionAtPriority("FreecamKeyboard", Keypress, false, Enum.ContextActionPriority.High.Value,
+				Enum.KeyCode.W, Enum.KeyCode.U,
+				Enum.KeyCode.A, Enum.KeyCode.H,
+				Enum.KeyCode.S, Enum.KeyCode.J,
+				Enum.KeyCode.D, Enum.KeyCode.K,
+				Enum.KeyCode.E, Enum.KeyCode.I,
+				Enum.KeyCode.Q, Enum.KeyCode.Y,
+				Enum.KeyCode.Up, Enum.KeyCode.Down
+			)
+			ContextActionService:BindActionAtPriority("FreecamMousePan",          MousePan,   false, Enum.ContextActionPriority.High.Value, Enum.UserInputType.MouseMovement)
+			ContextActionService:BindActionAtPriority("FreecamMouseWheel",        MouseWheel, false, Enum.ContextActionPriority.High.Value, Enum.UserInputType.MouseWheel)
+			ContextActionService:BindActionAtPriority("FreecamGamepadButton",     GpButton,   false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY)
+			ContextActionService:BindActionAtPriority("FreecamGamepadTrigger",    Trigger,    false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL2)
+			ContextActionService:BindActionAtPriority("FreecamGamepadThumbstick", Thumb,      false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.Thumbstick1, Enum.KeyCode.Thumbstick2)
+		end
+
+		function Input.StopCapture()
+			NavSpeed = 1
+			Zero(Gamepad)
+			Zero(Keyboard)
+			Zero(Mouse)
+			ContextActionService:UnbindAction("FreecamKeyboard")
+			ContextActionService:UnbindAction("FreecamMousePan")
+			ContextActionService:UnbindAction("FreecamMouseWheel")
+			ContextActionService:UnbindAction("FreecamGamepadButton")
+			ContextActionService:UnbindAction("FreecamGamepadTrigger")
+			ContextActionService:UnbindAction("FreecamGamepadThumbstick")
+		end
+	end
+end
+
+------------------------------------------------------------------------
+
+local function StepFreecam(Dt)
+	local Vel = VelSpring:Update(Dt, Input.Vel(Dt))
+	local Pan = PanSpring:Update(Dt, Input.Pan(Dt))
+	local Fov = FovSpring:Update(Dt, Input.Fov(Dt))
+
+	local ZoomFactor = math.sqrt(math.tan(math.rad(70/2))/math.tan(math.rad(CameraFov/2)))
+
+	CameraFov = math.clamp(CameraFov + Fov*300*(Dt/ZoomFactor), 1, 120)
+	CameraRot = CameraRot + Pan*Vector2.new(0.75, 1)*8*(Dt/ZoomFactor)
+	CameraRot = Vector2.new(math.clamp(CameraRot.x, -math.rad(90), math.rad(90)), CameraRot.y%(2*math.pi))
+
+	local CameraCFrame = CFrame.new(CameraPos)*CFrame.fromOrientation(CameraRot.x, CameraRot.y, 0)*CFrame.new(Vel*(State.Freecam.Speed * 1.28)*Dt)
+	CameraPos = CameraCFrame.p
+
+	Camera.CFrame = CameraCFrame
+	Camera.Focus = CameraCFrame 
+	Camera.FieldOfView = CameraFov
+end
+
+local function CheckMouseLockAvailability()
+	local DevAllowsMouseLock = Players.LocalPlayer.DevEnableMouseLock
+	local DevMovementModeIsScriptable = Players.LocalPlayer.DevComputerMovementMode == Enum.DevComputerMovementMode.Scriptable
+	local UserHasMouseLockModeEnabled = GameSettings.ControlMode == Enum.ControlMode.MouseLockSwitch
+	local UserHasClickToMoveEnabled =  GameSettings.ComputerMovementMode == Enum.ComputerMovementMode.ClickToMove
+	local MouseLockAvailable = DevAllowsMouseLock and UserHasMouseLockModeEnabled and not UserHasClickToMoveEnabled and not DevMovementModeIsScriptable
+
+	return MouseLockAvailable
+end
+
+------------------------------------------------------------------------
+
+local PlayerState = {} do
+	local MouseBehavior
+	local MouseIconEnabled
+	local CameraType
+	local CameraFocus
+	local CameraCFrame
+	local CameraFieldOfView
+	local ScreenGuis = {}
+	local CoreGuis = {
+		Backpack = true,
+		Chat = true,
+		Health = true,
+		PlayerList = true,
+	}
+	local SetCores = {
+		BadgesNotificationsActive = true,
+		PointsNotificationsActive = true,
+	}
+
+	-- Save state and set up for freecam
+	function PlayerState.Push()
+		for Name in pairs(CoreGuis) do
+			CoreGuis[Name] = StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType[Name])
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType[Name], false)
+		end
+		for Name in pairs(SetCores) do
+			SetCores[Name] = StarterGui:GetCore(Name)
+			StarterGui:SetCore(Name, false)
+		end
+
+		CameraFieldOfView = Camera.FieldOfView
+		Camera.FieldOfView = 70
+
+		CameraType = Camera.CameraType
+		Camera.CameraType = Enum.CameraType.Custom
+
+		CameraCFrame = Camera.CFrame
+		CameraFocus = Camera.Focus
+
+		MouseIconEnabled = UserInputService.MouseIconEnabled
+		UserInputService.MouseIconEnabled = false
+
+		local FFlagSuccess, FFlagResult = pcall(function()
+			return UserSettings():IsUserFeatureEnabled("UserExitFreecamBreaksWithShiftlock")
+		end)
+		if FFlagSuccess and FFlagResult and CheckMouseLockAvailability() then
+			MouseBehavior = Enum.MouseBehavior.Default
+		else
+			MouseBehavior = UserInputService.MouseBehavior
+		end
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	end
+
+	-- Restore state
+	function PlayerState.Pop()
+		for Name, IsEnabled in pairs(CoreGuis) do
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType[Name], IsEnabled)
+		end
+		for Name, IsEnabled in pairs(SetCores) do
+			StarterGui:SetCore(Name, IsEnabled)
+		end
+
+		Camera.FieldOfView = CameraFieldOfView
+		CameraFieldOfView = nil
+
+		Camera.CameraType = CameraType
+		CameraType = nil
+
+		Camera.CFrame = CameraCFrame
+		CameraCFrame = nil
+
+		Camera.Focus = CameraFocus
+		CameraFocus = nil
+
+		UserInputService.MouseIconEnabled = MouseIconEnabled
+		MouseIconEnabled = nil
+
+		UserInputService.MouseBehavior = MouseBehavior
+		MouseBehavior = nil
+	end
+end
+
+local function StartFreecam()
+	local CameraCFrame = Camera.CFrame
+	CameraRot = Vector2.new(CameraCFrame:toEulerAnglesYXZ())
+	CameraPos = CameraCFrame.Position
+	CameraFov = Camera.FieldOfView
+
+	VelSpring:Reset(Vector3.new())
+	PanSpring:Reset(Vector2.new())
+	FovSpring:Reset(0)
+
+	PlayerState.Push()
+	RunService:BindToRenderStep("Freecam", Enum.RenderPriority.Camera.Value, StepFreecam)
+	Input.StartCapture()
+end
+
+local function StopFreecam()
+	Input.StopCapture()
+	RunService:UnbindFromRenderStep("Freecam")
+	PlayerState.Pop()
+end
+
+------------------------------------------------------------------------
+
+
+
+local function ConnectESP()
+	if State.ESP.Connection then
+		return
+	end
+	State.ESP.Connection = RunService.RenderStepped:Connect(function()
+		local Camera = workspace.CurrentCamera
+		if not Camera then
+			return
+		end
+		local Viewport = Camera.ViewportSize
+
+		if not (State.ESP.Enabled or State.ESP.Tracer or State.ESP.Arrows) then
+			for _, Objects in State.ESP.Objects do
+				for _, Drawing in Objects do
+					if Drawing then
+						Drawing.Visible = false
+					end
+				end
+			end
+			return
+		end
+
+		local Seen = {}
+		for _, Player in Players:GetPlayers() do
+			if Player ~= LocalPlayer then
+				Seen[Player] = true
+
+				local Objects = State.ESP.Objects[Player]
+				if not Objects then
+					local function Make(Kind: string): any
+						local Ok, DrawingObject = pcall(Drawing.new, Kind)
+						return if Ok then DrawingObject else nil
+					end
+					Objects = {
+						Box = Make("Square"),
+						Name = Make("Text"),
+						Info = Make("Text"),
+						Tracer = Make("Line"),
+						Arrow = Make("Triangle"),
+					}
+					for _, Drawing in Objects do
+						if Drawing then
+							Drawing.Transparency = 1
+						end
+					end
+					State.ESP.Objects[Player] = Objects
+				end
+
+				local Character = Player.Character
+				local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+				local Alive = Humanoid ~= nil and Humanoid.Health > 0 and Humanoid:GetState() ~= Enum.HumanoidStateType.Dead
+				local Distance = if Root then (Camera.CFrame.Position - Root.Position).Magnitude else 0
+
+				local RootPosition = Vector3.zero
+				local OnScreen = false
+				if Root then
+					RootPosition = Camera:WorldToViewportPoint(Root.Position)
+					local InFront = (Root.Position - Camera.CFrame.Position):Dot(Camera.CFrame.LookVector) > 0
+					OnScreen = InFront
+						and RootPosition.X >= 0
+						and RootPosition.X <= Viewport.X
+						and RootPosition.Y >= 0
+						and RootPosition.Y <= Viewport.Y
+				end
+
+				local TeamColor: Color3? = Player.TeamColor.Color
+				local MainColor = if State.ESP.TeamColor and TeamColor then TeamColor else Color3.fromRGB(255, 255, 255)
+				local TracerColor = if State.ESP.TracerTeamColor and TeamColor then TeamColor else Color3.fromRGB(255, 255, 255)
+				local ArrowColor = if State.ESP.ArrowsTeamColor and TeamColor then TeamColor else Color3.fromRGB(255, 255, 255)
+
+				local BoxHeight = 0
+				local BoxWidth = 0
+				local BoxX = 0
+				local BoxY = 0
+				if Root and OnScreen and Character then
+					local BoundsCFrame, BoundsSize = Character:GetBoundingBox()
+					local MinX, MinY = math.huge, math.huge
+					local MaxX, MaxY = -math.huge, -math.huge
+					for _, Sx in { -1, 1 } do
+						for _, Sy in { -1, 1 } do
+							for _, Sz in { -1, 1 } do
+								local Corner = BoundsCFrame * Vector3.new(BoundsSize.X / 2 * Sx, BoundsSize.Y / 2 * Sy, BoundsSize.Z / 2 * Sz)
+								local Projected = Camera:WorldToViewportPoint(Corner)
+								MinX = math.min(MinX, Projected.X)
+								MaxX = math.max(MaxX, Projected.X)
+								MinY = math.min(MinY, Projected.Y)
+								MaxY = math.max(MaxY, Projected.Y)
+							end
+						end
+					end
+					BoxX = MinX
+					BoxY = MinY
+					BoxWidth = MaxX - MinX
+					BoxHeight = MaxY - MinY
+				end
+
+				if Objects.Box and Root and OnScreen then
+					Objects.Box.Position = Vector2.new(BoxX, BoxY)
+					Objects.Box.Size = Vector2.new(BoxWidth, BoxHeight)
+					Objects.Box.Color = MainColor
+					Objects.Box.Filled = false
+					Objects.Box.Thickness = 1
+				end
+				if Objects.Box then
+					Objects.Box.Visible = State.ESP.Enabled and Alive and Root ~= nil and OnScreen
+				end
+
+				if Objects.Name and Root and OnScreen then
+					Objects.Name.Text = Player.DisplayName
+					Objects.Name.Position = Vector2.new(RootPosition.X, if State.ESP.Distance or State.ESP.Health then BoxY - 43 else BoxY - 22)
+					Objects.Name.Size = 16
+					Objects.Name.Color = MainColor
+					Objects.Name.Center = true
+					Objects.Name.Outline = true
+				end
+				if Objects.Name then
+					Objects.Name.Visible = State.ESP.Enabled and State.ESP.Name and Alive and Root ~= nil and OnScreen
+				end
+
+				local ShowInfo = State.ESP.Enabled and Alive and Root ~= nil and OnScreen and (State.ESP.Distance or State.ESP.Health)
+				if Objects.Info and ShowInfo then
+					local InfoText = ""
+					if State.ESP.Distance then
+						InfoText = InfoText .. `[{math.floor(Distance)}] `
+					end
+					if State.ESP.Health and Humanoid then
+						InfoText = InfoText .. `[{math.floor(Humanoid.Health)}/{math.floor(Humanoid.MaxHealth)}] [{math.floor(Humanoid.Health / math.max(Humanoid.MaxHealth, 1) * 100)}%]`
+					end
+					Objects.Info.Text = InfoText
+					Objects.Info.Position = Vector2.new(RootPosition.X, BoxY - 21)
+					Objects.Info.Size = 14
+					Objects.Info.Color = Color3.fromRGB(255, 255, 255)
+					Objects.Info.Center = true
+					Objects.Info.Outline = true
+				end
+				if Objects.Info then
+					Objects.Info.Visible = ShowInfo
+				end
+
+				if Objects.Tracer and Root and OnScreen then
+					Objects.Tracer.From = Vector2.new(Viewport.X / 2, Viewport.Y)
+					Objects.Tracer.To = Vector2.new(RootPosition.X, BoxY + BoxHeight)
+					Objects.Tracer.Color = TracerColor
+					Objects.Tracer.Thickness = 1
+					Objects.Tracer.Transparency = math.clamp(1 - Distance / 200, 0.25, 0.75)
+				end
+				if Objects.Tracer then
+					Objects.Tracer.Visible = State.ESP.Tracer and Alive and Root ~= nil and OnScreen
+				end
+
+				if Objects.Arrow and Root and not OnScreen then
+					local ToTarget = Root.Position - Camera.CFrame.Position
+					local RelX = ToTarget:Dot(Camera.CFrame.RightVector)
+					local RelY = ToTarget:Dot(Camera.CFrame.UpVector)
+					local RelZ = ToTarget:Dot(Camera.CFrame.LookVector)
+					if RelZ < 0 then
+						RelX = -RelX
+						RelY = -RelY
+					end
+					local Angle = math.atan2(RelY, RelX)
+					local Direction = Vector2.new(math.cos(Angle), -math.sin(Angle))
+					local Center = Vector2.new(Viewport.X / 2, Viewport.Y / 2)
+						+ Vector2.new(Direction.X * 110, Direction.Y * 110)
+					local Perpendicular = Vector2.new(-Direction.Y, Direction.X)
+					Objects.Arrow.PointA = Center + Direction * 9
+					Objects.Arrow.PointB = Center - Direction * 7 + Perpendicular * 7
+					Objects.Arrow.PointC = Center - Direction * 7 - Perpendicular * 7
+					Objects.Arrow.Color = ArrowColor
+					Objects.Arrow.Filled = true
+					Objects.Arrow.Thickness = 1
+				end
+				if Objects.Arrow then
+					Objects.Arrow.Visible = State.ESP.Arrows and Alive and Root ~= nil and not OnScreen
+				end
+			end
+		end
+
+		for Player, Objects in State.ESP.Objects do
+			if not Seen[Player] then
+				for _, Drawing in Objects do
+					if Drawing then
+						Drawing:Remove()
+					end
+				end
+				State.ESP.Objects[Player] = nil
+			end
+		end
+	end)
+end
+
+if typeof(Drawing) == "table" and typeof(Drawing.new) == "function" then
+	ConnectESP()
+end
+
+if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder("Centurion") then
+	makefolder("Centurion")
+end
+
+State.SavedTPsPlace = tostring(game.PlaceId)
+
+if typeof(readfile) == "function" and typeof(isfile) == "function" and isfile("Centurion/SavedTPs.json") then
+	local Ok, Data = pcall(function()
+		return HttpService:JSONDecode(readfile("Centurion/SavedTPs.json"))
+	end)
+	if Ok and typeof(Data) == "table" then
+		local PlaceData = Data[State.SavedTPsPlace]
+		local IsNested = false
+		if typeof(PlaceData) == "table" then
+			local _, First = next(PlaceData)
+			IsNested = First == nil or typeof(First) == "table"
+		end
+		if IsNested then
+			State.SavedTPsAll = Data :: { [string]: { [string]: { number } } }
+			State.SavedTPs = PlaceData :: { [string]: { number } }
+		else
+			State.SavedTPs = Data :: { [string]: { number } }
+			State.SavedTPsAll[State.SavedTPsPlace] = State.SavedTPs
+		end
+	end
+end
+
+if typeof(readfile) == "function" and typeof(isfile) == "function" and isfile("Centurion/Skids.json") then
+	local Ok, Data = pcall(function()
+		return HttpService:JSONDecode(readfile("Centurion/Skids.json"))
+	end)
+	if Ok and typeof(Data) == "table" then
+		State.Skids = Data :: { [string]: any }
+	end
+end
+
+local function CopyToClipboard(Text: string): boolean
+	if typeof(setclipboard) == "function" then
+		setclipboard(Text)
+		return true
+	elseif typeof(toclipboard) == "function" then
+		toclipboard(Text)
+		return true
+	end
+	return false
+end
+
+local function SetSunRays(Enabled: boolean)
+	local Effect = Lighting:FindFirstChildOfClass("SunRaysEffect") :: SunRaysEffect?
+	if not Effect then
+		if not Enabled then
+			State.SunRays.Enabled = false
+			return
+		end
+		Effect = Instance.new("SunRaysEffect")
+		Effect.Parent = Lighting
+	end
+
+	if State.Defaults.SunRaysIntensity == nil then
+		State.Defaults.SunRaysIntensity = Effect.Intensity
+		State.Defaults.SunRaysSpread = Effect.Spread
+		State.Defaults.SunRaysEnabled = Effect.Enabled
+	end
+
+	if Enabled then
+		Effect.Intensity = 0.3
+		Effect.Spread = 1
+		Effect.Enabled = true
+	else
+		Effect.Intensity = State.Defaults.SunRaysIntensity :: number
+		Effect.Spread = State.Defaults.SunRaysSpread :: number
+		Effect.Enabled = State.Defaults.SunRaysEnabled :: boolean
+	end
+
+	State.SunRays.Enabled = Enabled
+end
+
+local function SetBloom(Enabled: boolean)
+	local Effect = Lighting:FindFirstChildOfClass("BloomEffect") :: BloomEffect?
+	if not Effect then
+		if not Enabled then
+			State.Bloom.Enabled = false
+			return
+		end
+		Effect = Instance.new("BloomEffect")
+		Effect.Parent = Lighting
+	end
+
+	if State.Defaults.BloomIntensity == nil then
+		State.Defaults.BloomIntensity = Effect.Intensity
+		State.Defaults.BloomSize = Effect.Size
+		State.Defaults.BloomThreshold = Effect.Threshold
+		State.Defaults.BloomEnabled = Effect.Enabled
+	end
+
+	if Enabled then
+		Effect.Intensity = 0.7
+		Effect.Size = 32
+		Effect.Threshold = 0.85
+		Effect.Enabled = true
+	else
+		Effect.Intensity = State.Defaults.BloomIntensity :: number
+		Effect.Size = State.Defaults.BloomSize :: number
+		Effect.Threshold = State.Defaults.BloomThreshold :: number
+		Effect.Enabled = State.Defaults.BloomEnabled :: boolean
+	end
+
+	State.Bloom.Enabled = Enabled
+end
+
+local function SetDepth(Enabled: boolean)
+	local Effect = Lighting:FindFirstChildOfClass("DepthOfFieldEffect") :: DepthOfFieldEffect?
+	if not Effect then
+		if not Enabled then
+			State.Depth.Enabled = false
+			return
+		end
+		Effect = Instance.new("DepthOfFieldEffect")
+		Effect.Parent = Lighting
+	end
+
+	if State.Defaults.DepthFarIntensity == nil then
+		State.Defaults.DepthFarIntensity = Effect.FarIntensity
+		State.Defaults.DepthFocusDistance = Effect.FocusDistance
+		State.Defaults.DepthInFocusRadius = Effect.InFocusRadius
+		State.Defaults.DepthNearIntensity = Effect.NearIntensity
+		State.Defaults.DepthEnabled = Effect.Enabled
+	end
+
+	if Enabled then
+		Effect.FarIntensity = 0.05
+		Effect.FocusDistance = 1
+		Effect.InFocusRadius = 20
+		Effect.NearIntensity = 0
+		Effect.Enabled = true
+	else
+		Effect.FarIntensity = State.Defaults.DepthFarIntensity :: number
+		Effect.FocusDistance = State.Defaults.DepthFocusDistance :: number
+		Effect.InFocusRadius = State.Defaults.DepthInFocusRadius :: number
+		Effect.NearIntensity = State.Defaults.DepthNearIntensity :: number
+		Effect.Enabled = State.Defaults.DepthEnabled :: boolean
+	end
+
+	State.Depth.Enabled = Enabled
+end
+
+local function SetLightingColor(Enabled: boolean)
+	local Effect = Lighting:FindFirstChildOfClass("ColorCorrectionEffect") :: ColorCorrectionEffect?
+	if not Effect then
+		if not Enabled then
+			State.LightingColor.Enabled = false
+			return
+		end
+		Effect = Instance.new("ColorCorrectionEffect")
+		Effect.Parent = Lighting
+	end
+
+	if State.Defaults.ColorSaturation == nil then
+		State.Defaults.ColorSaturation = Effect.Saturation
+		State.Defaults.ColorBrightness = Effect.Brightness
+		State.Defaults.ColorTint = Effect.TintColor
+		State.Defaults.ColorEnabled = Effect.Enabled
+	end
+
+	if Enabled then
+		Effect.Saturation = 0.5
+		Effect.Brightness = 0.1
+		Effect.TintColor = Color3.fromRGB(200, 200, 200)
+		Effect.Enabled = true
+	else
+		Effect.Saturation = State.Defaults.ColorSaturation :: number
+		Effect.Brightness = State.Defaults.ColorBrightness :: number
+		Effect.TintColor = State.Defaults.ColorTint :: Color3
+		Effect.Enabled = State.Defaults.ColorEnabled :: boolean
+	end
+
+	State.LightingColor.Enabled = Enabled
+end
+
+local function SetBlur(Enabled: boolean)
+	local Effect = Lighting:FindFirstChildOfClass("BlurEffect") :: BlurEffect?
+	if not Effect then
+		if not Enabled then
+			State.Blur.Enabled = false
+			return
+		end
+		Effect = Instance.new("BlurEffect")
+		Effect.Parent = Lighting
+	end
+
+	if State.Defaults.BlurSize == nil then
+		State.Defaults.BlurSize = Effect.Size
+		State.Defaults.BlurEnabled = Effect.Enabled
+	end
+
+	if Enabled then
+		Effect.Size = 3
+		Effect.Enabled = true
+	else
+		Effect.Size = State.Defaults.BlurSize :: number
+		Effect.Enabled = State.Defaults.BlurEnabled :: boolean
+	end
+
+	State.Blur.Enabled = Enabled
+end
+
+local function SetLightingTime(Enabled: boolean)
+	if Enabled then
+		if State.Defaults.ClockTime == nil then
+			State.Defaults.ClockTime = Lighting.ClockTime
+		end
+
+		if State.LightingTime.Value ~= nil then
+			Lighting.ClockTime = State.LightingTime.Value
+		end
+
+		if not State.LightingTime.Connection then
+			State.LightingTime.Connection = RunService.Heartbeat:Connect(function()
+				if State.LightingTime.Value ~= nil then
+					Lighting.ClockTime = State.LightingTime.Value
+				end
+			end)
+		end
+	else
+		if State.LightingTime.Connection then
+			State.LightingTime.Connection:Disconnect()
+			State.LightingTime.Connection = nil
+		end
+
+		if State.Defaults.ClockTime ~= nil then
+			Lighting.ClockTime = State.Defaults.ClockTime
+		end
+	end
+
+	State.LightingTime.Enabled = Enabled
+end
+
+local function DisableNoclipConnections()
+	if typeof(getconnections) ~= "function" or typeof(checkcaller) ~= "function" then
+		return
+	end
+
+	for _, Connection in getconnections(RunService.Stepped) do
+		if Connection.Function and not checkcaller(Connection.Function) then
+			Connection:Disable()
+			table.insert(State.Noclip.DisabledConnections, Connection)
+		end
+	end
+end
+
+local function RestoreNoclipConnections()
+	for _, Connection in State.Noclip.DisabledConnections do
+		Connection:Enable()
+	end
+	table.clear(State.Noclip.DisabledConnections)
+end
+
+local function EnableNoclip()
+	if State.Noclip.Enabled then
+		return
+	end
+
+	State.Noclip.Enabled = true
+	DisableNoclipConnections()
+
+	local LastNoclipCharacter: Model? = nil
+	State.Noclip.Connection = RunService.Stepped:Connect(function()
+		local Character = LocalPlayer.Character
+		if not Character then
+			return
+		end
+		if Character ~= LastNoclipCharacter then
+			LastNoclipCharacter = Character
+			table.clear(State.Noclip.Modified)
+			DisableNoclipConnections()
+		end
+		for _, Part in Character:GetDescendants() do
+			if Part:IsA("BasePart") or Part:IsA("Part") or Part:IsA("MeshPart") then
+				State.Noclip.Modified[Part] = true
+				Part.CanCollide = false
+				Part.CanQuery = false
+				Part.CanTouch = false
+			end
+		end
+	end)
+end
+
+local function DisableNoclip()
+	if not State.Noclip.Enabled then
+		return
+	end
+
+	State.Noclip.Enabled = false
+	if State.Noclip.Connection then
+		State.Noclip.Connection:Disconnect()
+		State.Noclip.Connection = nil
+	end
+	RestoreNoclipConnections()
+
+	for Part in State.Noclip.Modified do
+		Part.CanCollide = true
+		Part.CanQuery = true
+		Part.CanTouch = true
+	end
+	table.clear(State.Noclip.Modified)
+end
+
+
+local function SetAntiFling(Enabled: boolean)
+	if Enabled then
+		if not State.Noclip.Enabled then
+			State.AntiFling.NoclipForced = true
+			EnableNoclip()
+		elseif State.Fly.NoclipForced then
+			State.AntiFling.NoclipForced = true
+		end
+
+		State.AntiFling.PreConnection = RunService.PreSimulation:Connect(function()
+			local Character = LocalPlayer.Character
+			local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not Root then
+				return
+			end
+			if State.AntiFling.NoclipForced and not State.Noclip.Enabled then
+				EnableNoclip()
+			end
+
+			local Vel = Root.AssemblyLinearVelocity
+			if Vel.X <= 100 and Vel.X >= -100 and Vel.Y <= 150 and Vel.Y >= -100 and Vel.Z <= 100 and Vel.Z >= -100 then
+				State.AntiFling.LastSafe = Root.CFrame
+				State.AntiFling.LastSafeRotation = Root.CFrame - Root.CFrame.Position
+			end
+		end)
+
+		State.AntiFling.Connection = RunService.PostSimulation:Connect(function()
+			local Character = LocalPlayer.Character
+			local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not Root then
+				return
+			end
+			local Vel = Root.AssemblyLinearVelocity
+			local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+			if Humanoid and not State.Fly.Enabled and Humanoid:GetState() == Enum.HumanoidStateType.Physics then
+				Humanoid.PlatformStand = false
+				Humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
+			if Vel.X > 150 or Vel.X < -150 or Vel.Y > 150 or Vel.Y < -150 or Vel.Z > 150 or Vel.Z < -150 then
+				Root.AssemblyLinearVelocity = Vector3.zero
+				Root.AssemblyAngularVelocity = Vector3.zero
+				if State.AntiFling.LastSafe ~= nil then
+					Root.CFrame = State.AntiFling.LastSafe
+				end
+				if State.AntiFling.LastSafeRotation ~= nil then
+					Root.CFrame = CFrame.new(Root.CFrame.Position) * State.AntiFling.LastSafeRotation
+				end
+			end
+		end)
+	else
+		if State.AntiFling.NoclipForced then
+			State.AntiFling.NoclipForced = false
+			DisableNoclip()
+		end
+
+		if State.AntiFling.PreConnection then
+			State.AntiFling.PreConnection:Disconnect()
+			State.AntiFling.PreConnection = nil
+		end
+		if State.AntiFling.Connection then
+			State.AntiFling.Connection:Disconnect()
+			State.AntiFling.Connection = nil
+		end
+		State.AntiFling.LastSafe = nil
+		State.AntiFling.LastSafeRotation = nil
+	end
+
+	State.AntiFling.Enabled = Enabled
+end
+
+local function QueueOnTeleport()
+	if typeof(queue_on_teleport) == "function" then
+		pcall(function()
+			queue_on_teleport(game:HttpGet("https://raw.githubusercontent.com/com-display-name/script/refs/heads/main/main.lua"))
+		end)
+	end
+end
+
+local function AttemptAutoRejoin()
+	if State.AutoRejoin.Rejoining then
+		return
+	end
+	State.AutoRejoin.Rejoining = true
+	QueueOnTeleport()
+	task.spawn(function()
+		for _ = 1, 10 do
+			if not State.AutoRejoin.Enabled then
+				State.AutoRejoin.Rejoining = false
+				return
+			end
+			pcall(function()
+				TeleportService:Teleport(game.PlaceId, LocalPlayer)
+			end)
+			task.wait(2)
+		end
+		State.AutoRejoin.Rejoining = false
+	end)
+end
+
+local function EnableAutoRejoin()
+	State.AutoRejoin.Enabled = true
+
+	if not State.AutoRejoin.Connection then
+		State.AutoRejoin.Connection = RunService.Heartbeat:Connect(function()
+			if not State.AutoRejoin.Enabled then
+				return
+			end
+
+			local PromptGui = CoreGui:FindFirstChild("RobloxPromptGui")
+			local PromptOverlay = PromptGui and PromptGui:FindFirstChild("promptOverlay")
+			if not PromptOverlay then
+				return
+			end
+
+			for _, Child in PromptOverlay:GetChildren() do
+				if Child:IsA("GuiObject") and Child.Visible then
+					if Child.Name == "ErrorPrompt" and GuiService:GetErrorCode() == Enum.ConnectionError.DisconnectLuaKick then
+						AttemptAutoRejoin()
+						return
+					end
+
+					for _, Descendant in Child:GetDescendants() do
+						if (Descendant:IsA("TextLabel") or Descendant:IsA("TextButton")) and Descendant.Visible then
+							if (Descendant.Text .. " " .. Descendant.ContentText):lower():find("kicked", 1, true) then
+								AttemptAutoRejoin()
+								return
+							end
+						end
+					end
+				end
+			end
+		end)
+	end
+end
+
+local function DisableAutoRejoin()
+	State.AutoRejoin.Enabled = false
+	if State.AutoRejoin.Connection then
+		State.AutoRejoin.Connection:Disconnect()
+		State.AutoRejoin.Connection = nil
+	end
+end
+
+if typeof(readfile) == "function" and typeof(isfile) == "function" and isfile("Centurion/Settings.json") then
+	local Ok, Data = pcall(function()
+		return HttpService:JSONDecode(readfile("Centurion/Settings.json"))
+	end)
+	if Ok and typeof(Data) == "table" then
+		if typeof(Data.Prefix) == "string" and #Data.Prefix == 1 then
+			State.Prefix = Data.Prefix
+		end
+		if typeof(Data.ESP) == "table" then
+			if typeof(Data.ESP.Enabled) == "boolean" then
+				State.ESP.Enabled = Data.ESP.Enabled
+			end
+			if typeof(Data.ESP.Name) == "boolean" then
+				State.ESP.Name = Data.ESP.Name
+			end
+			if typeof(Data.ESP.Health) == "boolean" then
+				State.ESP.Health = Data.ESP.Health
+			end
+			if typeof(Data.ESP.Distance) == "boolean" then
+				State.ESP.Distance = Data.ESP.Distance
+			end
+			if typeof(Data.ESP.TeamColor) == "boolean" then
+				State.ESP.TeamColor = Data.ESP.TeamColor
+			end
+			if typeof(Data.ESP.Tracer) == "boolean" then
+				State.ESP.Tracer = Data.ESP.Tracer
+			end
+			if typeof(Data.ESP.TracerTeamColor) == "boolean" then
+				State.ESP.TracerTeamColor = Data.ESP.TracerTeamColor
+			end
+			if typeof(Data.ESP.Arrows) == "boolean" then
+				State.ESP.Arrows = Data.ESP.Arrows
+			end
+			if typeof(Data.ESP.ArrowsTeamColor) == "boolean" then
+				State.ESP.ArrowsTeamColor = Data.ESP.ArrowsTeamColor
+			end
+		end
+		if typeof(Data.FlySpeed) == "number" then
+			State.Fly.Speed = Data.FlySpeed
+		end
+		if typeof(Data.SpeedValue) == "number" and Data.SpeedValue > 0 then
+			State.Speed.Value = Data.SpeedValue
+		end
+		if typeof(Data.FloatSpeed) == "number" and Data.FloatSpeed > 0 then
+			State.Float.Speed = Data.FloatSpeed
+		end
+		if typeof(Data.FreecamSpeed) == "number" then
+			State.Freecam.Speed = Data.FreecamSpeed
+		end
+		if typeof(Data.WalkFlingStrength) == "number" then
+			State.WalkFling.Strength = math.min(Data.WalkFlingStrength, 1000)
+		end
+		if typeof(Data.Defaults) == "table" then
+			local SavedDefaults = Data.Defaults
+			if typeof(SavedDefaults.HipHeight) == "number" then
+				State.Defaults.HipHeight = SavedDefaults.HipHeight
+			end
+			if typeof(SavedDefaults.WalkSpeed) == "number" then
+				State.Defaults.WalkSpeed = SavedDefaults.WalkSpeed
+			end
+			if typeof(SavedDefaults.CameraType) == "string" then
+				local TypeOk, CameraType = pcall(function()
+					return Enum.CameraType[SavedDefaults.CameraType]
+				end)
+				if TypeOk then
+					State.Defaults.CameraType = CameraType
+				end
+			end
+			if typeof(SavedDefaults.FieldOfView) == "number" then
+				State.Defaults.FieldOfView = SavedDefaults.FieldOfView
+			end
+			if typeof(SavedDefaults.CameraMaxZoomDistance) == "number" then
+				State.Defaults.CameraMaxZoomDistance = SavedDefaults.CameraMaxZoomDistance
+			end
+			if typeof(SavedDefaults.CameraMinZoomDistance) == "number" then
+				State.Defaults.CameraMinZoomDistance = SavedDefaults.CameraMinZoomDistance
+			end
+			if typeof(SavedDefaults.Gravity) == "number" then
+				State.Defaults.Gravity = SavedDefaults.Gravity
+			end
+			if typeof(SavedDefaults.ClockTime) == "number" then
+				State.Defaults.ClockTime = SavedDefaults.ClockTime
+			end
+			if typeof(SavedDefaults.CameraMode) == "string" then
+				local TypeOk, CameraMode = pcall(function()
+					return Enum.CameraMode[SavedDefaults.CameraMode]
+				end)
+				if TypeOk then
+					State.Defaults.CameraMode = CameraMode
+				end
+			end
+			if typeof(SavedDefaults.Brightness) == "number" then
+				State.Defaults.Brightness = SavedDefaults.Brightness
+			end
+			if typeof(SavedDefaults.FogEnd) == "number" then
+				State.Defaults.FogEnd = SavedDefaults.FogEnd
+			end
+			if typeof(SavedDefaults.GlobalShadows) == "boolean" then
+				State.Defaults.GlobalShadows = SavedDefaults.GlobalShadows
+			end
+			if typeof(SavedDefaults.Ambient) == "table" then
+				State.Defaults.Ambient = Color3.fromRGB(SavedDefaults.Ambient[1] * 255, SavedDefaults.Ambient[2] * 255, SavedDefaults.Ambient[3] * 255)
+			end
+			if typeof(SavedDefaults.OutdoorAmbient) == "table" then
+				State.Defaults.OutdoorAmbient = Color3.fromRGB(SavedDefaults.OutdoorAmbient[1] * 255, SavedDefaults.OutdoorAmbient[2] * 255, SavedDefaults.OutdoorAmbient[3] * 255)
+			end
+			if typeof(SavedDefaults.SunRaysIntensity) == "number" then
+				State.Defaults.SunRaysIntensity = SavedDefaults.SunRaysIntensity
+			end
+			if typeof(SavedDefaults.SunRaysSpread) == "number" then
+				State.Defaults.SunRaysSpread = SavedDefaults.SunRaysSpread
+			end
+			if typeof(SavedDefaults.SunRaysEnabled) == "boolean" then
+				State.Defaults.SunRaysEnabled = SavedDefaults.SunRaysEnabled
+			end
+			if typeof(SavedDefaults.BloomIntensity) == "number" then
+				State.Defaults.BloomIntensity = SavedDefaults.BloomIntensity
+			end
+			if typeof(SavedDefaults.BloomSize) == "number" then
+				State.Defaults.BloomSize = SavedDefaults.BloomSize
+			end
+			if typeof(SavedDefaults.BloomThreshold) == "number" then
+				State.Defaults.BloomThreshold = SavedDefaults.BloomThreshold
+			end
+			if typeof(SavedDefaults.BloomEnabled) == "boolean" then
+				State.Defaults.BloomEnabled = SavedDefaults.BloomEnabled
+			end
+			if typeof(SavedDefaults.DepthFarIntensity) == "number" then
+				State.Defaults.DepthFarIntensity = SavedDefaults.DepthFarIntensity
+			end
+			if typeof(SavedDefaults.DepthFocusDistance) == "number" then
+				State.Defaults.DepthFocusDistance = SavedDefaults.DepthFocusDistance
+			end
+			if typeof(SavedDefaults.DepthInFocusRadius) == "number" then
+				State.Defaults.DepthInFocusRadius = SavedDefaults.DepthInFocusRadius
+			end
+			if typeof(SavedDefaults.DepthNearIntensity) == "number" then
+				State.Defaults.DepthNearIntensity = SavedDefaults.DepthNearIntensity
+			end
+			if typeof(SavedDefaults.DepthEnabled) == "boolean" then
+				State.Defaults.DepthEnabled = SavedDefaults.DepthEnabled
+			end
+			if typeof(SavedDefaults.ColorSaturation) == "number" then
+				State.Defaults.ColorSaturation = SavedDefaults.ColorSaturation
+			end
+			if typeof(SavedDefaults.ColorBrightness) == "number" then
+				State.Defaults.ColorBrightness = SavedDefaults.ColorBrightness
+			end
+			if typeof(SavedDefaults.ColorTint) == "table" then
+				State.Defaults.ColorTint = Color3.fromRGB(SavedDefaults.ColorTint[1] * 255, SavedDefaults.ColorTint[2] * 255, SavedDefaults.ColorTint[3] * 255)
+			end
+			if typeof(SavedDefaults.ColorEnabled) == "boolean" then
+				State.Defaults.ColorEnabled = SavedDefaults.ColorEnabled
+			end
+			if typeof(SavedDefaults.BlurSize) == "number" then
+				State.Defaults.BlurSize = SavedDefaults.BlurSize
+			end
+			if typeof(SavedDefaults.BlurEnabled) == "boolean" then
+				State.Defaults.BlurEnabled = SavedDefaults.BlurEnabled
+			end
+		end
+		if Data.FullBright == true then
+			if State.Defaults.Brightness == nil then
+				State.Defaults.Brightness = Lighting.Brightness
+				State.Defaults.FogEnd = Lighting.FogEnd
+				State.Defaults.Ambient = Lighting.Ambient
+				State.Defaults.OutdoorAmbient = Lighting.OutdoorAmbient
+				State.Defaults.GlobalShadows = Lighting.GlobalShadows
+			end
+			State.FullBright.Enabled = true
+			Lighting.Brightness = 2
+			Lighting.FogEnd = 100000
+			Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+			Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+			Lighting.GlobalShadows = false
+		end
+		if Data.SunRays == true then
+			SetSunRays(true)
+		end
+		if Data.Bloom == true then
+			SetBloom(true)
+		end
+		if Data.Depth == true then
+			SetDepth(true)
+		end
+		if Data.LightingColor == true then
+			SetLightingColor(true)
+		end
+		if Data.Blur == true then
+			SetBlur(true)
+		end
+		if typeof(Data.ClockTimeValue) == "number" then
+			State.LightingTime.Value = Data.ClockTimeValue
+		end
+		if Data.LightingTime == true then
+			SetLightingTime(true)
+		end
+		if Data.AntiFling == true then
+			SetAntiFling(true)
+		end
+		if Data.AutoRejoin == true then
+			EnableAutoRejoin()
+		end
+	end
+end
+
+for _, Player in Players:GetPlayers() do
+	local Skid = State.Skids[tostring(Player.UserId)]
+	if Skid then
+		if CenturionUI.Notify then
+			CenturionUI.Notify(`Skid in server: {Player.Name} ({Player.UserId}) — {Skid.Reason}`, false, "Skid alert")
+		end
+		Notify("Skid detected", `{Player.Name} ({Player.UserId}): {Skid.Reason}`, "error")
+	end
+end
+
+State.SkidWatch = Players.PlayerAdded:Connect(function(Player)
+	local Skid = State.Skids[tostring(Player.UserId)]
+	if Skid then
+		if CenturionUI.Notify then
+			CenturionUI.Notify(`Skid joined: {Player.Name} ({Player.UserId}) — {Skid.Reason}`, false, "Skid alert")
+		end
+		Notify("Skid detected", `{Player.Name} ({Player.UserId}): {Skid.Reason}`, "error")
+	end
+end)
+
+
+local function HandleChat(Player: Instance?, Message: string, Source: string?)
+	if Player ~= LocalPlayer then
+		return
+	end
+
+	if State.ChatDebug then
+		Notify("Chat debug", `{Source or "?"}: {Message}`)
+	end
+
+	local Prefix = State.Prefix
+	if Message:sub(1, #Prefix) ~= Prefix then
+		return
+	end
+
+	local Command = Message:sub(#Prefix + 1)
+	if Command:match("^%s*$") then
+		return
+	end
+
+	local Now = os.clock()
+	if State.LastChat.Text == Message and Now - State.LastChat.At < 1 then
+		return
+	end
+	State.LastChat.Text = Message
+	State.LastChat.At = Now
+
+	local Ok, Result = pcall(Centurion.execute_text, Command)
+
+	if not Ok then
+		Notify("Chat command failed", "Failed to execute command", "error")
+	elseif Result.response then
+		if Result.response.message ~= "" then
+			Notify("Chat command", Result.response.message, if Result.response.success then "success" else "error")
+		end
+	else
+		Notify("Chat command", "Command executed", "success")
+	end
+
+	if CenturionUI.Notify then
+		if not Ok then
+			CenturionUI.Notify("Failed to execute command", false, "Chat command")
+		elseif Result.response then
+			if Result.response.message ~= "" then
+				CenturionUI.Notify(Result.response.message, Result.response.success, "Chat command")
+			end
+		else
+			CenturionUI.Notify("Command executed", true, "Chat command")
+		end
+	end
+end
+
+table.insert(State.ChatConnections, TextChatService.SendingMessage:Connect(function(Message)
+	HandleChat(LocalPlayer, Message.Text, "SendingMessage")
+end))
+
+local function RegisterCommand(Name, Definition)
+	local Callback = Definition.callback
+	Definition.callback = function(Ctx, ...)
+		local Packed = table.pack(...)
+		for i = 1, Packed.n do
+			local Arg = Packed[i]
+			if typeof(Arg) == "number" and Arg ~= Arg then
+				Ctx.error("NaN is not a valid value.")
+				return
+			end
+		end
+
+		local Ok, Result = pcall(Callback, Ctx, table.unpack(Packed, 1, Packed.n))
+		if not Ok then
+			Ctx.error(tostring(Result))
+			return
+		end
+		return Result
+	end
+	Centurion.register_command(Name, Definition)
+end
+
+local function DestroyAll()
+	SaveSettings()
+	pcall(function()
+		if State.RespawnConnection then
+			State.RespawnConnection:Disconnect()
+			State.RespawnConnection = nil
+		end
+	end)
+
+	pcall(function()
+		if State.Noclip.Enabled then
+			State.Noclip.Enabled = false
+			if State.Noclip.Connection then
+				State.Noclip.Connection:Disconnect()
+				State.Noclip.Connection = nil
+			end
+			for _, Connection in State.Noclip.DisabledConnections do
+				Connection:Enable()
+			end
+			table.clear(State.Noclip.DisabledConnections)
+			for Part in State.Noclip.Modified do
+				Part.CanCollide = true
+				Part.CanQuery = true
+				Part.CanTouch = true
+			end
+			table.clear(State.Noclip.Modified)
+		end
+	end)
+
+	pcall(function()
+		if State.Follow.Connection then
+			State.Follow.Connection:Disconnect()
+			State.Follow.Connection = nil
+			State.Follow.Target = nil
+		end
+		if State.Follow.RemovingConnection then
+			State.Follow.RemovingConnection:Disconnect()
+			State.Follow.RemovingConnection = nil
+		end
+	end)
+
+	pcall(function()
+		if State.View.Target then
+			State.View.Target = nil
+			if State.View.Connection then
+				State.View.Connection:Disconnect()
+				State.View.Connection = nil
+			end
+			if State.View.OwnConnection then
+				State.View.OwnConnection:Disconnect()
+				State.View.OwnConnection = nil
+			end
+			if State.View.RemovingConnection then
+				State.View.RemovingConnection:Disconnect()
+				State.View.RemovingConnection = nil
+			end
+			local Camera = workspace.CurrentCamera
+			if Camera then
+				local SavedSubject = State.Defaults.CameraSubject
+				if SavedSubject and SavedSubject.Parent then
+					Camera.CameraSubject = SavedSubject
+				else
+					local Character = LocalPlayer.Character
+					local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+					if Humanoid then
+						Camera.CameraSubject = Humanoid
+					end
+				end
+				Camera.CameraType = State.Defaults.CameraType or Enum.CameraType.Custom
+			end
+		end
+	end)
+
+	pcall(function()
+		if State.Glue.Target then
+			State.Glue.Target = nil
+			if State.Glue.Connection then
+				State.Glue.Connection:Disconnect()
+				State.Glue.Connection = nil
+			end
+			if State.Glue.RemovingConnection then
+				State.Glue.RemovingConnection:Disconnect()
+				State.Glue.RemovingConnection = nil
+			end
+			if State.Glue.Root and State.Glue.Root.Parent then
+				State.Glue.Root.AssemblyLinearVelocity = Vector3.zero
+				State.Glue.Root.AssemblyAngularVelocity = Vector3.zero
+			end
+			if State.Glue.Root and State.Glue.OriginalPart and typeof(sethiddenproperty) == "function" then
+				pcall(sethiddenproperty, State.Glue.Root, "PhysicsRepRootPart", State.Glue.OriginalPart)
+			end
+			if State.Glue.Root and typeof(sethiddenproperty) == "function" then
+				if State.Glue.OriginalRef ~= nil then
+					pcall(sethiddenproperty, State.Glue.Root, "PhysicsRepRootRef", State.Glue.OriginalRef)
+				elseif State.Glue.OriginalPart and typeof(InstanceHandle and InstanceHandle.new) == "function" then
+					pcall(sethiddenproperty, State.Glue.Root, "PhysicsRepRootRef", InstanceHandle.new(State.Glue.OriginalPart))
+				end
+			end
+			if State.Glue.Root and State.Glue.Root.Parent then
+				State.Glue.Root.CFrame = State.Glue.Root.CFrame
+				State.Glue.Root.AssemblyLinearVelocity = Vector3.zero
+				State.Glue.Root.AssemblyAngularVelocity = Vector3.zero
+			end
+			if State.Glue.Humanoid and State.Glue.Humanoid.Parent then
+				State.Glue.Humanoid.PlatformStand = State.Glue.PreviousPlatformStand
+			end
+			if State.Glue.SimulationRadius ~= nil then
+				pcall(function()
+					LocalPlayer.SimulationRadius = State.Glue.SimulationRadius :: number
+				end)
+			end
+			State.Glue.Root = nil
+			State.Glue.Character = nil
+			State.Glue.Humanoid = nil
+			State.Glue.PreviousPlatformStand = false
+			State.Glue.SimulationRadius = nil
+			State.Glue.TargetCharacter = nil
+			State.Glue.TargetRoot = nil
+			State.Glue.AppliedPart = nil
+			State.Glue.OriginalPart = nil
+			State.Glue.OriginalRef = nil
+		end
+	end)
+
+	pcall(function()
+		if State.Fly.Enabled then
+			State.Fly.Enabled = false
+			State.Fly.NoclipForced = false
+			State.Fly.YLevel = nil
+			if State.Fly.Connection then
+				State.Fly.Connection:Disconnect()
+				State.Fly.Connection = nil
+			end
+			if State.Fly.PlatformStandSaved then
+				local Character = LocalPlayer.Character
+				local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+				if Humanoid then
+					local PreviousPlatformStand = State.Fly.PreviousPlatformStand
+					pcall(function()
+						Humanoid.PlatformStand = PreviousPlatformStand
+					end)
+				end
+				State.Fly.PlatformStandSaved = false
+				State.Fly.Humanoid = nil
+			end
+		end
+	end)
+
+	pcall(function()
+		if State.WalkFling.Enabled then
+			State.WalkFling.Enabled = false
+			State.WalkFling.Thread = nil
+		end
+	end)
+
+	pcall(function()
+		for _, Connection in State.ChatConnections do
+			Connection:Disconnect()
+		end
+		table.clear(State.ChatConnections)
+	end)
+
+	pcall(function()
+		if State.SkidWatch then
+			State.SkidWatch:Disconnect()
+			State.SkidWatch = nil
+		end
+	end)
+
+	pcall(function()
+		if State.FullBright.Enabled then
+			State.FullBright.Enabled = false
+			if State.Defaults.Brightness ~= nil then
+				Lighting.Brightness = State.Defaults.Brightness
+				Lighting.FogEnd = State.Defaults.FogEnd :: number
+				Lighting.Ambient = State.Defaults.Ambient :: Color3
+				Lighting.OutdoorAmbient = State.Defaults.OutdoorAmbient :: Color3
+				Lighting.GlobalShadows = State.Defaults.GlobalShadows :: boolean
+			end
+		end
+	end)
+
+	pcall(function()
+		if State.SunRays.Enabled then
+			SetSunRays(false)
+		end
+	end)
+
+	pcall(function()
+		if State.Bloom.Enabled then
+			SetBloom(false)
+		end
+	end)
+
+	pcall(function()
+		if State.Depth.Enabled then
+			SetDepth(false)
+		end
+	end)
+
+	pcall(function()
+		if State.LightingColor.Enabled then
+			SetLightingColor(false)
+		end
+	end)
+
+	pcall(function()
+		if State.Blur.Enabled then
+			SetBlur(false)
+		end
+	end)
+
+	pcall(function()
+		if State.LightingTime.Enabled then
+			SetLightingTime(false)
+		end
+	end)
+
+	pcall(function()
+		local NotifyContainers: { Instance } = {}
+		if typeof(gethui) == "function" then
+			local Ok, Hui = pcall(gethui)
+			if Ok and Hui then
+				table.insert(NotifyContainers, Hui :: Instance)
+			end
+		end
+		table.insert(NotifyContainers, CoreGui)
+		local DestroyPlayerGui = LocalPlayer:FindFirstChild("PlayerGui")
+		if DestroyPlayerGui then
+			table.insert(NotifyContainers, DestroyPlayerGui)
+		end
+		for _, Container in NotifyContainers do
+			local NotifyGui = Container:FindFirstChild("CenturionNotifications")
+			if NotifyGui then
+				NotifyGui:Destroy()
+			end
+		end
+	end)
+
+	pcall(function()
+		if State.InfJump.Enabled then
+			State.InfJump.Enabled = false
+			if State.InfJump.Connection then
+				State.InfJump.Connection:Disconnect()
+				State.InfJump.Connection = nil
+			end
+		end
+	end)
+
+	pcall(function()
+		if State.Backflip.Connection then
+			State.Backflip.Connection:Disconnect()
+			State.Backflip.Connection = nil
+		end
+		if State.Backflip.FlipConnection then
+			State.Backflip.FlipConnection:Disconnect()
+			State.Backflip.FlipConnection = nil
+		end
+		if State.Backflip.Gyro then
+			State.Backflip.Gyro:Destroy()
+			State.Backflip.Gyro = nil
+		end
+		if State.Backflip.IsFlipping then
+			State.Backflip.IsFlipping = false
+			local Character = LocalPlayer.Character
+			local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+			if Humanoid then
+				Humanoid.AutoRotate = true
+				Humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+			end
+		end
+		State.Backflip.Enabled = false
+	end)
+
+	pcall(function()
+		State.AutoRejoin.Enabled = false
+		State.AutoRejoin.Rejoining = false
+		if State.AutoRejoin.Connection then
+			State.AutoRejoin.Connection:Disconnect()
+			State.AutoRejoin.Connection = nil
+		end
+	end)
+
+	pcall(function()
+		if State.ESP.Connection then
+			State.ESP.Connection:Disconnect()
+			State.ESP.Connection = nil
+		end
+		for _, Objects in State.ESP.Objects do
+			for _, Drawing in Objects do
+				if Drawing then
+					Drawing:Remove()
+				end
+			end
+		end
+		table.clear(State.ESP.Objects)
+	end)
+
+	pcall(function()
+		if State.AlignmentKeys.Enabled then
+			State.AlignmentKeys.Enabled = false
+			if State.AlignmentKeys.Connection then
+				State.AlignmentKeys.Connection:Disconnect()
+				State.AlignmentKeys.Connection = nil
+			end
+			if State.AlignmentKeys.Emotes ~= nil then
+				pcall(function()
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, State.AlignmentKeys.Emotes :: boolean)
+				end)
+				State.AlignmentKeys.Emotes = nil
+			end
+		end
+	end)
+
+	pcall(function()
+		if State.Defaults.FieldOfView ~= nil then
+			local Camera = workspace.CurrentCamera
+			if Camera then
+				Camera.FieldOfView = State.Defaults.FieldOfView
+			end
+		end
+	end)
+
+	pcall(function()
+		if State.Defaults.CameraMaxZoomDistance ~= nil then
+			LocalPlayer.CameraMaxZoomDistance = State.Defaults.CameraMaxZoomDistance
+		end
+		if State.Defaults.CameraMinZoomDistance ~= nil then
+			LocalPlayer.CameraMinZoomDistance = State.Defaults.CameraMinZoomDistance
+		end
+		if State.Defaults.CameraMode ~= nil then
+			LocalPlayer.CameraMode = State.Defaults.CameraMode :: Enum.CameraMode
+		end
+		if State.Defaults.Gravity ~= nil then
+			workspace.Gravity = State.Defaults.Gravity
+		end
+	end)
+
+	pcall(function()
+		if State.Freecam.Enabled then
+			State.Freecam.Enabled = false
+			StopFreecam()
+		end
+	end)
+
+	pcall(function()
+		if State.Fling.Target then
+			State.Fling.Target = nil
+			State.Fling.Thread = nil
+			local FlingHumanoid = State.Fling.Humanoid
+			if FlingHumanoid and FlingHumanoid.Parent then
+				local PreviousPlatformStand = State.Fling.PreviousPlatformStand
+				pcall(function()
+					FlingHumanoid.PlatformStand = PreviousPlatformStand
+				end)
+			end
+			if State.Fling.Root and State.Fling.OriginalPart and typeof(sethiddenproperty) == "function" then
+				pcall(sethiddenproperty, State.Fling.Root, "PhysicsRepRootPart", State.Fling.OriginalPart)
+			end
+			State.Fling.Root = nil
+			State.Fling.Humanoid = nil
+			State.Fling.AppliedPart = nil
+			State.Fling.OriginalPart = nil
+			State.Fling.ReturnCFrame = nil
+		end
+
+		if State.OwnershipDebug.Enabled then
+			State.OwnershipDebug.Enabled = false
+			State.OwnershipDebug.WasOwned = false
+			if State.OwnershipDebug.Connection then
+				State.OwnershipDebug.Connection:Disconnect()
+				State.OwnershipDebug.Connection = nil
+			end
+		end
+
+		if State.Float.Enabled then
+			State.Float.Enabled = false
+			if State.Float.Connection then
+				State.Float.Connection:Disconnect()
+				State.Float.Connection = nil
+			end
+		end
+
+		if State.AntiFling.Enabled then
+			State.AntiFling.Enabled = false
+			if State.AntiFling.Connection then
+			if State.AntiFling.PreConnection then
+				State.AntiFling.PreConnection:Disconnect()
+				State.AntiFling.PreConnection = nil
+			end
+				State.AntiFling.Connection:Disconnect()
+				State.AntiFling.Connection = nil
+				State.AntiFling.LastSafe = nil
+				State.AntiFling.LastSafeRotation = nil
+				State.AntiFling.NoclipForced = false
+			end
+		end
+
+		if State.Speed.Enabled then
+			State.Speed.Enabled = false
+			if State.Speed.Connection then
+				State.Speed.Connection:Disconnect()
+				State.Speed.Connection = nil
+			end
+		end
+
+		if CenturionUI.Unmount then
+			CenturionUI.Unmount()
+		else
+			local GuiContainers: { Instance } = {}
+			if typeof(gethui) == "function" then
+				local Ok, Hui = pcall(gethui)
+				if Ok and Hui then
+					table.insert(GuiContainers, Hui :: Instance)
+				end
+			end
+			table.insert(GuiContainers, CoreGui)
+			table.insert(GuiContainers, Players.LocalPlayer.PlayerGui)
+			for _, Container in GuiContainers do
+				local Gui = Container:FindFirstChild("Centurion")
+				if Gui then
+					Gui:Destroy()
+				end
+			end
+		end
+	end)
+
+	pcall(function()
+		local GuiContainers: { Instance } = {}
+		if typeof(gethui) == "function" then
+			local Ok, Hui = pcall(gethui)
+			if Ok and Hui then
+				table.insert(GuiContainers, Hui :: Instance)
+			end
+		end
+		table.insert(GuiContainers, CoreGui)
+		table.insert(GuiContainers, Players.LocalPlayer.PlayerGui)
+		for _, Container in GuiContainers do
+			local Gui = Container:FindFirstChild("Centurion")
+			if Gui then
+				Gui:Destroy()
+			end
+		end
+	end)
+
+	pcall(function()
+		local Seen = {}
+		local Names = {}
+		for Name, Cmd in Centurion.registry.commands do
+			if not Seen[Cmd] then
+				Seen[Cmd] = true
+				table.insert(Names, Name)
+			end
+		end
+		for _, Name in Names do
+			Centurion.unregister_command(Name)
+		end
+	end)
+
+	pcall(function()
+		if typeof(getgenv) == "function" then
+			getgenv().__centurion_client = nil
+		end
+	end)
+
+	pcall(function()
+		if typeof(getgenv) == "function" then
+			getgenv().__centurion_loader_destroy = nil
+		end
+	end)
+end
+
+RegisterCommand("dex", {
+	description = "Dex",
+	callback = function(Ctx)
+		local Chunk, Err = loadstring(game:HttpGet("https://github.com/AZYsGithub/DexPlusPlus/releases/download/stable-3.0/out.lua"))
+		if not Chunk then
+			Ctx.error(tostring(Err))
+			return
+		end
+		task.spawn(Chunk)
+		return "Dex loading..."
+	end,
+})
+
+RegisterCommand("cobalt", {
+	description = "Cobalt",
+	callback = function(Ctx)
+		local Chunk, Err = loadstring(game:HttpGet("https://gitlab.com/upio/cobalt/-/releases/permalink/latest/downloads/Cobalt.luau"))
+		if not Chunk then
+			Ctx.error(tostring(Err))
+			return
+		end
+		Chunk()
+		return "Cobalt loading..."
+	end,
+})
+
+RegisterCommand("iy", {
+	description = "Infinite Yield",
+	callback = function(Ctx)
+		local Chunk, Err = loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))
+		if not Chunk then
+			Ctx.error(tostring(Err))
+			return
+		end
+		Chunk()
+		return "Infinite Yield loading..."
+	end,
+})
+
+RegisterCommand("noclip", {
+	description = "Noclip",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.Noclip.Enabled else Value
+
+		if Target ~= State.Noclip.Enabled then
+			if not Target then
+				if State.AntiFling.Enabled then
+					Ctx.error("Noclip is forced on by AntiFling.")
+					return
+				elseif State.Fly.Enabled then
+					Ctx.error("Noclip is forced on by Fly.")
+					return
+				end
+			end
+
+			if Target then
+				EnableNoclip()
+			else
+				DisableNoclip()
+			end
+		end
+
+		return `Noclip {(State.Noclip.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("view", {
+	description = "Spectate",
+	arguments = function()
+		return Centurion.optional(Centurion.args.fuzzy_player("target", "Player"))
+	end,
+	callback = function(Ctx, Target)
+		local Camera = workspace.CurrentCamera
+		if not Camera then
+			Ctx.error("No camera found.")
+			return
+		end
+
+		if Target == nil then
+			State.View.Target = nil
+			if State.View.Connection then
+				State.View.Connection:Disconnect()
+				State.View.Connection = nil
+			end
+			if State.View.RemovingConnection then
+				State.View.RemovingConnection:Disconnect()
+				State.View.RemovingConnection = nil
+			end
+			local SavedSubject = State.Defaults.CameraSubject
+			if SavedSubject and SavedSubject.Parent then
+				Camera.CameraSubject = SavedSubject
+			else
+				local Character = LocalPlayer.Character
+				local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+				if Humanoid then
+					Camera.CameraSubject = Humanoid
+				end
+			end
+			local RestoredType = State.Defaults.CameraType
+			Camera.CameraType = if RestoredType == nil or RestoredType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else RestoredType
+			return "View off"
+		end
+
+		if State.View.Connection then
+			State.View.Connection:Disconnect()
+			State.View.Connection = nil
+		end
+		if State.View.OwnConnection then
+			State.View.OwnConnection:Disconnect()
+			State.View.OwnConnection = nil
+		end
+		if State.View.RemovingConnection then
+			State.View.RemovingConnection:Disconnect()
+			State.View.RemovingConnection = nil
+		end
+		if State.Defaults.CameraSubject == nil then
+			State.Defaults.CameraSubject = Camera.CameraSubject
+			SaveSettings()
+			State.Defaults.CameraType = Camera.CameraType
+		end
+		State.View.Target = Target
+
+		local TargetCharacter = Target.Character
+		local TargetHumanoid = TargetCharacter and TargetCharacter:FindFirstChildOfClass("Humanoid")
+		if TargetHumanoid then
+			Camera.CameraSubject = TargetHumanoid
+		end
+
+		State.View.Connection = Target.CharacterAdded:Connect(function(NewCharacter)
+			local Camera = workspace.CurrentCamera
+			if not Camera then
+				return
+			end
+			local NewHumanoid = NewCharacter:WaitForChild("Humanoid", 5)
+			if NewHumanoid then
+				Camera.CameraSubject = NewHumanoid
+			end
+		end)
+
+		State.View.OwnConnection = LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
+			task.defer(function()
+				local Camera = workspace.CurrentCamera
+				if not Camera then
+					return
+				end
+				if State.View.Target == nil then
+					local NewHumanoid = NewCharacter:WaitForChild("Humanoid", 5)
+					local SavedSubject = State.Defaults.CameraSubject
+					if SavedSubject and SavedSubject.Parent then
+						Camera.CameraSubject = SavedSubject
+					elseif NewHumanoid then
+						Camera.CameraSubject = NewHumanoid
+					end
+					local RestoredType = State.Defaults.CameraType
+					Camera.CameraType = if RestoredType == nil or RestoredType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else RestoredType
+					if State.View.OwnConnection then
+						State.View.OwnConnection:Disconnect()
+						State.View.OwnConnection = nil
+					end
+					return
+				end
+
+				local OwnHumanoid = NewCharacter:WaitForChild("Humanoid", 10)
+				if not OwnHumanoid then
+					return
+				end
+
+				if State.View.Target ~= Target then
+					return
+				end
+				local CurrentTargetCharacter = Target.Character
+				local CurrentTargetHumanoid = CurrentTargetCharacter and CurrentTargetCharacter:FindFirstChildOfClass("Humanoid")
+				if CurrentTargetHumanoid then
+					Camera.CameraSubject = CurrentTargetHumanoid
+				end
+			end)
+		end)
+
+		State.View.RemovingConnection = Players.PlayerRemoving:Connect(function(Player)
+			if Player ~= Target then
+				return
+			end
+			local Camera = workspace.CurrentCamera
+			if not Camera then
+				return
+			end
+
+			State.View.Target = nil
+			if State.View.Connection then
+				State.View.Connection:Disconnect()
+				State.View.Connection = nil
+			end
+			if State.View.RemovingConnection then
+				State.View.RemovingConnection:Disconnect()
+				State.View.RemovingConnection = nil
+			end
+			local SavedSubject = State.Defaults.CameraSubject
+			if SavedSubject and SavedSubject.Parent then
+				Camera.CameraSubject = SavedSubject
+			else
+				local Character = LocalPlayer.Character
+				local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+				if Humanoid then
+					Camera.CameraSubject = Humanoid
+				end
+			end
+			local RestoredType = State.Defaults.CameraType
+			Camera.CameraType = if RestoredType == nil or RestoredType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else RestoredType
+		end)
+
+		return `Viewing {Target.Name}`
+	end,
+})
+
+RegisterCommand("hipheight", {
+	description = "HipHeight",
+	arguments = function()
+		return Centurion.optional(Centurion.args.string("value", "A number, or off"))
+	end,
+	callback = function(Ctx, Value)
+		local Character = LocalPlayer.Character
+		local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+		if not Humanoid then
+			Ctx.error("No character found.")
+			return
+		end
+
+		if State.Defaults.HipHeight == nil then
+			State.Defaults.HipHeight = Humanoid.HipHeight
+			SaveSettings()
+		end
+
+		if Value == nil or Value:lower() == "off" then
+			State.HipHeight.Value = nil
+			Humanoid.HipHeight = State.Defaults.HipHeight
+			return `HipHeight restored to {State.Defaults.HipHeight}`
+		end
+
+		local Amount = tonumber(Value)
+		if Amount == nil or Amount ~= Amount or Amount == math.huge or Amount == -math.huge then
+			Ctx.error("HipHeight must be a number or off.")
+			return
+		end
+
+		State.HipHeight.Value = Amount
+		Humanoid.HipHeight = Amount
+		return `HipHeight set to {Amount}`
+	end,
+})
+
+RegisterCommand("walkspeed", {
+	description = "WalkSpeed",
+	arguments = function()
+		return Centurion.optional(Centurion.args.number("speed", "Walk speed to set"))
+	end,
+	callback = function(Ctx, Speed)
+		local Character = LocalPlayer.Character
+		local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+		if not Humanoid then
+			Ctx.error("No character found.")
+			return
+		end
+
+		if State.Defaults.WalkSpeed == nil then
+			State.Defaults.WalkSpeed = Humanoid.WalkSpeed
+			SaveSettings()
+		end
+
+		local Amount = Speed or State.Defaults.WalkSpeed
+		State.WalkSpeed.Value = Speed
+		Humanoid.WalkSpeed = Amount
+		if Speed then
+			return `WalkSpeed set to {Amount}`
+		end
+		return `WalkSpeed restored to {Amount}`
+	end,
+})
+
+RegisterCommand("glue", {
+	description = "Glue",
+	arguments = function()
+		return Centurion.optional(Centurion.args.fuzzy_player("target", "Player"))
+	end,
+	callback = function(Ctx, Target)
+		if Target == nil then
+			State.Glue.Target = nil
+			if State.Glue.Connection then
+				State.Glue.Connection:Disconnect()
+				State.Glue.Connection = nil
+			end
+			
+			if State.Glue.RemovingConnection then
+				State.Glue.RemovingConnection:Disconnect()
+				State.Glue.RemovingConnection = nil
+			end
+			if State.Glue.Root and State.Glue.Root.Parent then
+				State.Glue.Root.AssemblyLinearVelocity = Vector3.zero
+				State.Glue.Root.AssemblyAngularVelocity = Vector3.zero
+			end
+			if State.Glue.Root and State.Glue.OriginalPart and typeof(sethiddenproperty) == "function" then
+				sethiddenproperty(State.Glue.Root, "PhysicsRepRootPart", State.Glue.OriginalPart)
+			end
+			if State.Glue.Root and typeof(sethiddenproperty) == "function" then
+				if State.Glue.OriginalRef ~= nil then
+					pcall(sethiddenproperty, State.Glue.Root, "PhysicsRepRootRef", State.Glue.OriginalRef)
+				elseif State.Glue.OriginalPart and typeof(InstanceHandle and InstanceHandle.new) == "function" then
+					pcall(sethiddenproperty, State.Glue.Root, "PhysicsRepRootRef", InstanceHandle.new(State.Glue.OriginalPart))
+				end
+			end
+			if State.Glue.Root and State.Glue.Root.Parent then
+				State.Glue.Root.CFrame = State.Glue.Root.CFrame
+				State.Glue.Root.AssemblyLinearVelocity = Vector3.zero
+				State.Glue.Root.AssemblyAngularVelocity = Vector3.zero
+			end
+			if State.Glue.Humanoid and State.Glue.Humanoid.Parent then
+				State.Glue.Humanoid.PlatformStand = State.Glue.PreviousPlatformStand
+			end
+			if State.Glue.SimulationRadius ~= nil then
+				pcall(function()
+					LocalPlayer.SimulationRadius = State.Glue.SimulationRadius :: number
+				end)
+			end
+			State.Glue.Root = nil
+			State.Glue.Character = nil
+			State.Glue.Humanoid = nil
+			State.Glue.PreviousPlatformStand = false
+			State.Glue.SimulationRadius = nil
+			State.Glue.TargetCharacter = nil
+			State.Glue.TargetRoot = nil
+			State.Glue.AppliedPart = nil
+			State.Glue.OriginalPart = nil
+			State.Glue.OriginalRef = nil
+			return "Glue off"
+		end
+
+		if State.Glue.Connection then
+			State.Glue.Connection:Disconnect()
+			State.Glue.Connection = nil
+		end
+		if State.Glue.RemovingConnection then
+			State.Glue.RemovingConnection:Disconnect()
+			State.Glue.RemovingConnection = nil
+		end
+
+		State.Glue.Target = Target
+		State.Glue.AppliedPart = nil
+
+		local SetHidden = sethiddenproperty
+		local GlueHandle: any = nil
+		local GlueHandlePart: BasePart? = nil
+		State.Glue.Connection = RunService.PreSimulation:Connect(function()
+			local Character = LocalPlayer.Character
+			if Character ~= State.Glue.Character then
+				State.Glue.Character = Character
+				State.Glue.Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				State.Glue.Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+				if State.Glue.Humanoid then
+					State.Glue.PreviousPlatformStand = State.Glue.Humanoid.PlatformStand
+				end
+				State.Glue.AppliedPart = nil
+				if State.Glue.SimulationRadius == nil then
+					State.Glue.SimulationRadius = LocalPlayer.SimulationRadius
+				end
+				pcall(function()
+					LocalPlayer.SimulationRadius = math.huge
+				end)
+				if State.Glue.Root and typeof(gethiddenproperty) == "function" then
+					local Ok, Original = pcall(gethiddenproperty, State.Glue.Root, "PhysicsRepRootPart")
+					if Ok and typeof(Original) == "Instance" then
+						State.Glue.OriginalPart = Original :: BasePart
+					end
+					local OkRef, OriginalRef = pcall(gethiddenproperty, State.Glue.Root, "PhysicsRepRootRef")
+					if OkRef then
+						State.Glue.OriginalRef = OriginalRef
+					end
+				end
+			end
+
+			local TargetCharacter = Target.Character
+			if TargetCharacter ~= State.Glue.TargetCharacter then
+				State.Glue.TargetCharacter = TargetCharacter
+				State.Glue.TargetRoot = TargetCharacter and TargetCharacter:FindFirstChild("HumanoidRootPart") :: BasePart?
+			end
+
+			local Root = State.Glue.Root
+			local TargetPart = State.Glue.TargetRoot
+			if not Root or not TargetPart or not Root.Parent or not TargetPart.Parent then
+				return
+			end
+
+			if State.Glue.Humanoid and State.Glue.Humanoid.Parent and not State.Glue.Humanoid.PlatformStand then
+				State.Glue.Humanoid.PlatformStand = true
+			end
+
+			local GlueOffset = TargetPart.CFrame.LookVector * 2
+			Root.CFrame = CFrame.new(TargetPart.Position - GlueOffset) * (TargetPart.CFrame - TargetPart.CFrame.Position)
+			Root.AssemblyLinearVelocity = Vector3.zero
+			Root.AssemblyAngularVelocity = Vector3.zero
+
+			local RepNeedsApply = State.Glue.AppliedPart ~= TargetPart
+			if not RepNeedsApply and typeof(gethiddenproperty) == "function" then
+				local OkPart, CurrentPart = pcall(gethiddenproperty, Root, "PhysicsRepRootPart")
+				local OkRef, CurrentRef = pcall(gethiddenproperty, Root, "PhysicsRepRootRef")
+				if (OkPart and CurrentPart ~= TargetPart) or (OkRef and CurrentRef == nil and GlueHandle ~= nil) then
+					RepNeedsApply = true
+				end
+			end
+
+			if RepNeedsApply and typeof(SetHidden) == "function" then
+				if State.Glue.OriginalPart then
+					pcall(SetHidden, Root, "PhysicsRepRootPart", State.Glue.OriginalPart)
+				end
+				if State.Glue.OriginalRef ~= nil then
+					pcall(SetHidden, Root, "PhysicsRepRootRef", State.Glue.OriginalRef)
+				end
+
+				if typeof(InstanceHandle and InstanceHandle.new) == "function" then
+					if GlueHandlePart ~= TargetPart or GlueHandle == nil then
+						local Ok, Handle = pcall(InstanceHandle.new, TargetPart)
+						GlueHandle = if Ok then Handle else nil
+						GlueHandlePart = if Ok and Handle ~= nil then TargetPart else nil
+					end
+					if GlueHandle ~= nil then
+						pcall(SetHidden, Root, "PhysicsRepRootRef", GlueHandle)
+					end
+				end
+				if pcall(SetHidden, Root, "PhysicsRepRootPart", TargetPart) then
+					State.Glue.AppliedPart = TargetPart
+				end
+
+				Root.CFrame = CFrame.new(TargetPart.Position - GlueOffset) * (TargetPart.CFrame - TargetPart.CFrame.Position)
+				Root.AssemblyLinearVelocity = Vector3.zero
+				Root.AssemblyAngularVelocity = Vector3.zero
+			end
+		end)
+
+		State.Glue.RemovingConnection = Players.PlayerRemoving:Connect(function(Player)
+			if Player ~= Target then
+				return
+			end
+
+			State.Glue.Target = nil
+			if State.Glue.Connection then
+				State.Glue.Connection:Disconnect()
+				State.Glue.Connection = nil
+			end
+			if State.Glue.RemovingConnection then
+				State.Glue.RemovingConnection:Disconnect()
+				State.Glue.RemovingConnection = nil
+			end
+			if State.Glue.Root and State.Glue.Root.Parent then
+				State.Glue.Root.AssemblyLinearVelocity = Vector3.zero
+				State.Glue.Root.AssemblyAngularVelocity = Vector3.zero
+			end
+			if State.Glue.Root and State.Glue.OriginalPart and typeof(sethiddenproperty) == "function" then
+				sethiddenproperty(State.Glue.Root, "PhysicsRepRootPart", State.Glue.OriginalPart)
+			end
+			if State.Glue.Root and typeof(sethiddenproperty) == "function" then
+				if State.Glue.OriginalRef ~= nil then
+					pcall(sethiddenproperty, State.Glue.Root, "PhysicsRepRootRef", State.Glue.OriginalRef)
+				elseif State.Glue.OriginalPart and typeof(InstanceHandle and InstanceHandle.new) == "function" then
+					pcall(sethiddenproperty, State.Glue.Root, "PhysicsRepRootRef", InstanceHandle.new(State.Glue.OriginalPart))
+				end
+			end
+			if State.Glue.Root and State.Glue.Root.Parent then
+				State.Glue.Root.CFrame = State.Glue.Root.CFrame
+				State.Glue.Root.AssemblyLinearVelocity = Vector3.zero
+				State.Glue.Root.AssemblyAngularVelocity = Vector3.zero
+			end
+			if State.Glue.Humanoid and State.Glue.Humanoid.Parent then
+				State.Glue.Humanoid.PlatformStand = State.Glue.PreviousPlatformStand
+			end
+			if State.Glue.SimulationRadius ~= nil then
+				pcall(function()
+					LocalPlayer.SimulationRadius = State.Glue.SimulationRadius :: number
+				end)
+			end
+			State.Glue.Root = nil
+			State.Glue.Character = nil
+			State.Glue.Humanoid = nil
+			State.Glue.PreviousPlatformStand = false
+			State.Glue.SimulationRadius = nil
+			State.Glue.TargetCharacter = nil
+			State.Glue.TargetRoot = nil
+			State.Glue.AppliedPart = nil
+			State.Glue.OriginalPart = nil
+			State.Glue.OriginalRef = nil
+		end)
+
+		return `Glued to {Target.Name}`
+	end,
+})
+
+RegisterCommand("fly", {
+	description = "Fly",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off")),
+			Centurion.optional(Centurion.args.number("speed", "Fly speed"))
+	end,
+	callback = function(Ctx, Value, Speed)
+		if Speed then
+			State.Fly.Speed = Speed
+			SaveSettings()
+		end
+
+		local Target = if Value == nil then not State.Fly.Enabled else Value
+
+		if Target ~= State.Fly.Enabled then
+			State.Fly.Enabled = Target
+
+			if Target then
+				if not State.Noclip.Enabled then
+					State.Fly.NoclipForced = true
+					EnableNoclip()
+				elseif State.AntiFling.NoclipForced then
+					State.Fly.NoclipForced = true
+				end
+
+				State.Fly.Connection = RunService.PreSimulation:Connect(function(Dt)
+					local Character = LocalPlayer.Character
+					local Camera = workspace.CurrentCamera
+					if not Character or not Camera then
+						State.Fly.YLevel = nil
+						return
+					end
+
+					local Root = Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if not Root then
+						State.Fly.YLevel = nil
+						return
+					end
+
+					if State.Fly.NoclipForced and not State.Noclip.Enabled then
+						EnableNoclip()
+					end
+
+					if not State.Fly.YLevel then
+						State.Fly.YLevel = Root.Position.Y
+					end
+
+					local Typing = UserInputService:GetFocusedTextBox() ~= nil
+
+					local Vertical = 0
+					if not Typing and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+						Vertical += 1
+					end
+					if not Typing and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+						Vertical -= 1
+					end
+					State.Fly.YLevel += Vertical * State.Fly.Speed * Dt
+
+					local Look = Camera.CFrame.LookVector
+					Look = Vector3.new(Look.X, 0, Look.Z)
+					if Look.Magnitude > 0 then
+						Look = Look.Unit
+					end
+					local Right = Camera.CFrame.RightVector
+					Right = Vector3.new(Right.X, 0, Right.Z)
+					if Right.Magnitude > 0 then
+						Right = Right.Unit
+					end
+
+					local Move = Vector3.zero
+					if not Typing and UserInputService:IsKeyDown(Enum.KeyCode.W) then
+						Move += Look
+					end
+					if not Typing and UserInputService:IsKeyDown(Enum.KeyCode.S) then
+						Move -= Look
+					end
+					if not Typing and UserInputService:IsKeyDown(Enum.KeyCode.D) then
+						Move += Right
+					end
+					if not Typing and UserInputService:IsKeyDown(Enum.KeyCode.A) then
+						Move -= Right
+					end
+
+					Root.AssemblyLinearVelocity = Vector3.zero
+					Root.AssemblyAngularVelocity = Vector3.zero
+					Root.CFrame += Move * State.Fly.Speed * Dt
+					Root.CFrame += Vector3.new(0, State.Fly.YLevel - Root.Position.Y, 0)
+					local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+					if Humanoid and State.Fly.Humanoid ~= Humanoid then
+						State.Fly.Humanoid = Humanoid
+						State.Fly.PreviousPlatformStand = Humanoid.PlatformStand
+						State.Fly.PlatformStandSaved = true
+					end
+					if Humanoid and not Humanoid.PlatformStand then
+						pcall(function()
+							Humanoid.PlatformStand = true
+						end)
+					end
+					Root.CFrame = CFrame.new(Root.CFrame.Position) * (Camera.CFrame - Camera.CFrame.Position)
+				end)
+			else
+				State.Fly.YLevel = nil
+				if State.Fly.Connection then
+					State.Fly.Connection:Disconnect()
+					State.Fly.Connection = nil
+				end
+				if State.Fly.NoclipForced then
+					State.Fly.NoclipForced = false
+					DisableNoclip()
+				end
+
+				if State.Fly.PlatformStandSaved then
+					local Character = LocalPlayer.Character
+					local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+					if Humanoid then
+						local PreviousPlatformStand = State.Fly.PreviousPlatformStand
+						Humanoid.PlatformStand = PreviousPlatformStand
+					end
+					State.Fly.PlatformStandSaved = false
+				end
+			end
+		end
+
+		return `Fly {(State.Fly.Enabled and "on" or "off")} (speed {State.Fly.Speed})`
+	end,
+})
+
+RegisterCommand("walkfling", {
+	description = "WalkFling",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off")),
+			Centurion.optional(Centurion.args.number("strength", "Fling strength percent (default 100)"))
+	end,
+	callback = function(Ctx, Value, Strength)
+		if Strength then
+			if Strength <= 0 then
+				Ctx.error("Strength must be above 0.")
+				return
+			end
+			State.WalkFling.Strength = math.min(Strength, 1000)
+			SaveSettings()
+		end
+
+		local Target = if Value == nil then not State.WalkFling.Enabled else Value
+		if Target == State.WalkFling.Enabled then
+			return `WalkFling {(State.WalkFling.Enabled and "on" or "off")} (strength {State.WalkFling.Strength}%)`
+		end
+		State.WalkFling.Enabled = Target
+
+		if Target then
+			State.WalkFling.Thread = task.spawn(pcall, function()
+				local Movel = 0.1
+
+				while State.WalkFling.Enabled do
+					local Character = LocalPlayer.Character
+					local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+
+					if Character and Character:IsDescendantOf(workspace) and Root and Root.Parent and not Character:FindFirstChildOfClass("ForceField") then
+						RunService.Heartbeat:Wait()
+
+						local Vel = Root.AssemblyLinearVelocity
+						local Scale = State.WalkFling.Strength / 100
+						Root.AssemblyLinearVelocity = Vel * 8000 * Scale + Vector3.new(0, 7000 * Scale, 0)
+
+						RunService.RenderStepped:Wait()
+
+						if Character.Parent and Root.Parent then
+							Root.AssemblyLinearVelocity = Vel
+						end
+
+						RunService.Stepped:Wait()
+
+						if Character.Parent and Root.Parent then
+							Root.AssemblyLinearVelocity = Vel + Vector3.new(0, Movel, 0)
+							Movel = Movel * -1
+						end
+					else
+						task.wait()
+					end
+				end
+			end)
+		end
+
+		return `WalkFling {(State.WalkFling.Enabled and "on" or "off")} (strength {State.WalkFling.Strength}%)`
+	end,
+})
+
+RegisterCommand("crash", {
+	description = "Crash",
+	callback = function()
+		task.delay(0.5, function()
+			while true do
+				Instance.new("Part", workspace)
+			end
+		end)
+		return "Crashing..."
+	end,
+})
+
+RegisterCommand("rejoin", {
+	description = "Rejoin",
+	callback = function()
+		QueueOnTeleport()
+		if game.JobId ~= "" then
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+		else
+			TeleportService:Teleport(game.PlaceId, LocalPlayer)
+		end
+		return "Rejoining..."
+	end,
+})
+
+RegisterCommand("serverhop", {
+	description = "Server hop",
+	callback = function(Ctx)
+
+		QueueOnTeleport()
+
+		local Servers = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+		local Server, Next = nil, nil
+		local function ListServers(cursor)
+			local Raw = game:HttpGet(Servers .. ((cursor and "&cursor=" .. cursor) or ""))
+			return HttpService:JSONDecode(Raw)
+		end
+
+		repeat
+			local Servers = ListServers(Next)
+			Server = Servers.data[math.random(1, (#Servers.data / 3))]
+			Next = Servers.nextPageCursor
+
+			if Server.playing < Server.maxPlayers and Server.id ~= game.JobId then
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, Server.id, game.Players.LocalPlayer)
+			end
+		until Server
+
+
+
+
+		return "Server hopping..."
+	end,
+})
+
+RegisterCommand("autorejoin", {
+	description = "AutoRejoin",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.AutoRejoin.Enabled else Value
+
+		if Target ~= State.AutoRejoin.Enabled then
+			if Target then
+				EnableAutoRejoin()
+			else
+				DisableAutoRejoin()
+			end
+			SaveSettings()
+		end
+
+		return `AutoRejoin {(State.AutoRejoin.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand({ "tp", "to" }, {
+	description = "Teleport",
+	arguments = function()
+		return Centurion.args.string("target", "Player name, or a saved teleport name")
+	end,
+	callback = function(Ctx, TargetName)
+		local Character = LocalPlayer.Character
+		local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not Root then
+			Ctx.error("No character found.")
+			return
+		end
+
+		local Saved = State.SavedTPs[TargetName]
+		if not Saved then
+			for Name, Components in State.SavedTPs do
+				if Name:lower() == TargetName:lower() then
+					Saved = Components
+					break
+				end
+			end
+		end
+
+		if Saved then
+			Root.CFrame = CFrame.new(table.unpack(Saved))
+			return `Teleported to saved teleport {TargetName}`
+		end
+
+		local Result = Centurion.transform_arg(Ctx.executor, PlayerArg :: any, TargetName)
+		if not Result.success then
+			Ctx.error(Result.error)
+			return
+		end
+		local Target = Result.value :: Player
+
+		local TargetCharacter = Target.Character
+		local TargetRoot = TargetCharacter and TargetCharacter:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not TargetRoot then
+			Ctx.error(`{Target.Name} has no character.`)
+			return
+		end
+
+		Root.CFrame = TargetRoot.CFrame
+		return `Teleported to {Target.Name}`
+	end,
+})
+
+RegisterCommand("copyuser", {
+	description = "Copy username",
+	arguments = function()
+		return Centurion.args.fuzzy_player("target", "Player")
+	end,
+	callback = function(Ctx, Target)
+		if not CopyToClipboard(Target.Name) then
+			Ctx.error("setclipboard is not available in this environment.")
+			return
+		end
+
+		return `Copied username {Target.Name}`
+	end,
+})
+
+RegisterCommand("copyid", {
+	description = "Copy UserId",
+	arguments = function()
+		return Centurion.args.fuzzy_player("target", "Player")
+	end,
+	callback = function(Ctx, Target)
+		local Copied = tostring(Target.UserId)
+
+		if not CopyToClipboard(Copied) then
+			Ctx.error("setclipboard is not available in this environment.")
+			return
+		end
+
+		return `Copied UserId {Copied}`
+	end,
+})
+
+RegisterCommand("copyjoin", {
+	description = "Copy join script",
+	arguments = function()
+		return Centurion.optional(Centurion.args.fuzzy_player("target", "Player"))
+	end,
+	callback = function(Ctx, Target)
+		local Script: string
+		if game.JobId ~= "" then
+			Script = `game:GetService("TeleportService"):TeleportToPlaceInstance({game.PlaceId}, "{game.JobId}", game:GetService("Players").LocalPlayer)`
+		else
+			Script = `game:GetService("TeleportService"):Teleport({game.PlaceId}, game:GetService("Players").LocalPlayer)`
+		end
+
+		if not CopyToClipboard(Script) then
+			Ctx.error("setclipboard is not available in this environment.")
+			return
+		end
+
+		return `Copied join script for {game.PlaceId}` .. if game.JobId ~= "" then ` ({game.JobId})` else " (new instance)"
+	end,
+})
+
+RegisterCommand("savetp", {
+	description = "Save teleport",
+	arguments = function()
+		return Centurion.args.string("name", "Name for this teleport")
+	end,
+	callback = function(Ctx, Name)
+		if Name:match("^%s*$") then
+			Ctx.error("Name cannot be blank.")
+			return
+		end
+
+		local Character = LocalPlayer.Character
+		local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not Root then
+			Ctx.error("No character found.")
+			return
+		end
+
+		State.SavedTPs[Name] = { Root.CFrame:GetComponents() }
+
+		if typeof(writefile) == "function" then
+			if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder("Centurion") then
+				makefolder("Centurion")
+			end
+			State.SavedTPsAll[State.SavedTPsPlace] = State.SavedTPs
+			writefile("Centurion/SavedTPs.json", HttpService:JSONEncode(State.SavedTPsAll))
+			return `Saved teleport {Name} to Centurion/SavedTPs.json`
+		end
+
+		return `Saved teleport {Name} (In memory only, No file functions)`
+	end,
+})
+
+RegisterCommand("removetp", {
+	description = "Remove teleport",
+	arguments = function()
+		return Centurion.args.string("name", "Name of the teleport to remove")
+	end,
+	callback = function(Ctx, Name)
+		local Found: string? = nil
+		for SavedName in State.SavedTPs do
+			if SavedName == Name or SavedName:lower() == Name:lower() then
+				Found = SavedName
+				break
+			end
+		end
+
+		if not Found then
+			Ctx.error(`No saved teleport named '{Name}'.`)
+			return
+		end
+
+		State.SavedTPs[Found] = nil
+
+		if typeof(writefile) == "function" then
+			if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder("Centurion") then
+				makefolder("Centurion")
+			end
+			State.SavedTPsAll[State.SavedTPsPlace] = State.SavedTPs
+			writefile("Centurion/SavedTPs.json", HttpService:JSONEncode(State.SavedTPsAll))
+			return `Removed teleport {Found} from Centurion/SavedTPs.json`
+		end
+
+		return `Removed teleport {Found} (In memory only, No file functions)`
+	end,
+})
+
+RegisterCommand("addskid", {
+	description = "Add skid",
+	arguments = function()
+		return Centurion.args.string("target", "Player name or UserId"),
+			Centurion.rest(Centurion.args.string("reason", "Why they are on the list"))
+	end,
+	callback = function(Ctx, TargetText, Reason)
+		Reason = table.concat(Reason, " ")
+
+		local UserId: number? = nil
+		local UserName = TargetText
+
+		local Numeric = TargetText:match("^#?(%d+)$")
+		if Numeric then
+			UserId = tonumber(Numeric)
+			UserName = Players:GetNameFromUserIdAsync(UserId :: number)
+		else
+			local Result = Centurion.transform_arg(Ctx.executor, PlayerArg :: any, TargetText)
+			if Result.success then
+				local Target = Result.value :: Player
+				UserId = Target.UserId
+				UserName = Target.Name
+			else
+				UserId = Players:GetUserIdFromNameAsync(Players, TargetText)
+				UserName = Players:GetNameFromUserIdAsync(Players, UserId :: number)
+			end
+		end
+
+		local Existed = State.Skids[tostring(UserId :: number)] ~= nil
+		State.Skids[tostring(UserId :: number)] = {
+			UserId = UserId,
+			Name = UserName,
+			Reason = Reason,
+			DateAdded = DateTime.now():ToIsoDate(),
+		}
+
+		if typeof(writefile) == "function" then
+			if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder("Centurion") then
+				makefolder("Centurion")
+			end
+			writefile("Centurion/Skids.json", HttpService:JSONEncode(State.Skids))
+		end
+
+		local Present = Players:GetPlayerByUserId(UserId :: number)
+		if Present then
+			if CenturionUI.Notify then
+				CenturionUI.Notify(`Skid in server: {Present.Name} ({UserId}) — {Reason}`, false, "Skid alert")
+			end
+			Notify("Skid detected", `{Present.Name} ({UserId}): {Reason}`, "error")
+		end
+
+		return `Skid {(Existed and "updated" or "added")}: {UserName} ({UserId :: number})`
+	end,
+})
+
+RegisterCommand("removeskid", {
+	description = "Remove skid",
+	arguments = function()
+		return Centurion.args.string("target", "Player name or UserId")
+	end,
+	callback = function(Ctx, TargetText)
+		local UserId: number? = nil
+		local UserName = TargetText
+
+		local Numeric = TargetText:match("^#?(%d+)$")
+		if Numeric then
+			UserId = tonumber(Numeric)
+		else
+			local Result = Centurion.transform_arg(Ctx.executor, PlayerArg :: any, TargetText)
+			if Result.success then
+				local Target = Result.value :: Player
+				UserId = Target.UserId
+				UserName = Target.Name
+			else
+				UserId = Players:GetUserIdFromNameAsync(Players, TargetText)
+			end
+		end
+
+		local Key = tostring(UserId :: number)
+		if not State.Skids[Key] then
+			Ctx.error(`{UserName} ({UserId :: number}) is not on the skid list.`)
+			return
+		end
+
+		State.Skids[Key] = nil
+
+		if typeof(writefile) == "function" then
+			if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder("Centurion") then
+				makefolder("Centurion")
+			end
+			writefile("Centurion/Skids.json", HttpService:JSONEncode(State.Skids))
+		end
+
+		return `Removed skid {UserName} ({UserId :: number})`
+	end,
+})
+
+RegisterCommand("lighting fullbright", {
+	description = "Fullbright",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.FullBright.Enabled else Value
+
+		if Target ~= State.FullBright.Enabled then
+			State.FullBright.Enabled = Target
+
+			if Target then
+				if State.Defaults.Brightness == nil then
+					State.Defaults.Brightness = Lighting.Brightness
+					State.Defaults.FogEnd = Lighting.FogEnd
+					State.Defaults.Ambient = Lighting.Ambient
+					State.Defaults.OutdoorAmbient = Lighting.OutdoorAmbient
+					State.Defaults.GlobalShadows = Lighting.GlobalShadows
+				end
+				Lighting.Brightness = 2
+				Lighting.FogEnd = 100000
+				Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+				Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+				Lighting.GlobalShadows = false
+			else
+				if State.Defaults.Brightness ~= nil then
+					Lighting.Brightness = State.Defaults.Brightness
+					Lighting.FogEnd = State.Defaults.FogEnd :: number
+					Lighting.Ambient = State.Defaults.Ambient :: Color3
+					Lighting.OutdoorAmbient = State.Defaults.OutdoorAmbient :: Color3
+					Lighting.GlobalShadows = State.Defaults.GlobalShadows :: boolean
+				end
+			end
+		end
+
+		SaveSettings()
+		return `Fullbright {(State.FullBright.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("lighting sunrays", {
+	description = "SunRays",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.SunRays.Enabled else Value
+
+		if Target ~= State.SunRays.Enabled then
+			SetSunRays(Target)
+			SaveSettings()
+		end
+
+		return `SunRays {(State.SunRays.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("lighting bloom", {
+	description = "Bloom",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.Bloom.Enabled else Value
+
+		if Target ~= State.Bloom.Enabled then
+			SetBloom(Target)
+			SaveSettings()
+		end
+
+		return `Bloom {(State.Bloom.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("lighting depth", {
+	description = "Depth",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.Depth.Enabled else Value
+
+		if Target ~= State.Depth.Enabled then
+			SetDepth(Target)
+			SaveSettings()
+		end
+
+		return `Depth {(State.Depth.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("lighting color", {
+	description = "Color",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.LightingColor.Enabled else Value
+
+		if Target ~= State.LightingColor.Enabled then
+			SetLightingColor(Target)
+			SaveSettings()
+		end
+
+		return `Color {(State.LightingColor.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("lighting blur", {
+	description = "Blur",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.Blur.Enabled else Value
+
+		if Target ~= State.Blur.Enabled then
+			SetBlur(Target)
+			SaveSettings()
+		end
+
+		return `Blur {(State.Blur.Enabled and "on" or "off")}`
+	end,
+})
+
+local function ParseClockTime(Text: string): number?
+	local Lowered = Text:lower():match("^%s*(.-)%s*$")
+	if not Lowered then
+		return nil
+	end
+
+	local Meridiem: string? = nil
+	local Suffix = Lowered:sub(-2)
+	if Suffix == "am" or Suffix == "pm" then
+		Meridiem = Suffix
+		Lowered = Lowered:sub(1, -3):match("^(.-)%s*$") :: string
+	end
+
+	local Hour: number
+	local Minute = 0
+
+	local ColonHour, ColonMinute = Lowered:match("^(%d+):(%d+)$")
+	if ColonHour then
+		Hour = tonumber(ColonHour) :: number
+		Minute = tonumber(ColonMinute) :: number
+	else
+		local Numeric = Lowered:match("^[%d%.]+$") and tonumber(Lowered)
+		if not Numeric then
+			return nil
+		end
+		Hour = math.floor(Numeric)
+		Minute = math.floor((Numeric - Hour) * 60 + 0.5)
+	end
+
+	if Minute < 0 or Minute > 59 then
+		return nil
+	end
+
+	if Meridiem then
+		if Hour < 1 or Hour > 12 then
+			return nil
+		end
+		if Meridiem == "am" then
+			if Hour == 12 then
+				Hour = 0
+			end
+		elseif Hour ~= 12 then
+			Hour += 12
+		end
+	elseif Hour < 0 or Hour > 23 then
+		return nil
+	end
+
+	return Hour + Minute / 60
+end
+
+RegisterCommand("lighting time", {
+	description = "ClockTime",
+	arguments = function()
+		return Centurion.optional(Centurion.args.string("value", "Time e.g. 14:30, 2:30pm, or off"))
+	end,
+	callback = function(Ctx, Value)
+		if Value == nil or Value:lower() == "off" then
+			if State.LightingTime.Enabled then
+				SetLightingTime(false)
+				SaveSettings()
+			end
+			return "ClockTime off"
+		end
+
+		local Parsed = ParseClockTime(Value)
+		if Parsed == nil then
+			Ctx.error(`'{Value}' is not a valid time (e.g. 14:30, 2:30pm, or 9am).`)
+			return
+		end
+
+		State.LightingTime.Value = Parsed
+		if not State.LightingTime.Enabled then
+			SetLightingTime(true)
+		end
+		Lighting.ClockTime = Parsed
+		SaveSettings()
+
+		local Hours = math.floor(Parsed)
+		local Minutes = math.floor((Parsed - Hours) * 60 + 0.5)
+		return string.format("ClockTime locked at %02d:%02d", Hours, Minutes)
+	end,
+})
+
+RegisterCommand("prefix", {
+	description = "Chat prefix",
+	arguments = function()
+		return Centurion.optional(Centurion.args.string("char", "A single character, e.g. . or !"))
+	end,
+	callback = function(Ctx, Char)
+		if Char == nil then
+			return `Prefix is '{State.Prefix}'`
+		end
+		if #Char ~= 1 then
+			Ctx.error("Prefix must be a single character.")
+			return
+		end
+		State.Prefix = Char
+		SaveSettings()
+		return `Prefix set to '{Char}'`
+	end,
+})
+
+RegisterCommand("infjump", {
+	description = "Infinite jump",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.InfJump.Enabled else Value
+
+		if Target ~= State.InfJump.Enabled then
+			State.InfJump.Enabled = Target
+
+			if Target then
+				State.InfJump.Connection = UserInputService.JumpRequest:Connect(function()
+					local Character = LocalPlayer.Character
+					local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+					if Humanoid and Humanoid.FloorMaterial == Enum.Material.Air then
+						Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+					end
+				end)
+			else
+				if State.InfJump.Connection then
+					State.InfJump.Connection:Disconnect()
+					State.InfJump.Connection = nil
+				end
+			end
+		end
+
+		return `InfJump {(State.InfJump.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("backflip", {
+	description = "Backflip",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.Backflip.Enabled else Value
+
+		if Target ~= State.Backflip.Enabled then
+			State.Backflip.Enabled = Target
+
+			if Target then
+				State.Backflip.Connection = UserInputService.JumpRequest:Connect(function()
+					if State.Backflip.IsFlipping then
+						return
+					end
+
+					local Character = LocalPlayer.Character
+					local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+					if not Humanoid or Humanoid.Health <= 0 then
+						return
+					end
+					local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if not Root then
+						return
+					end
+					if workspace.Gravity <= 0 then
+						return
+					end
+
+					local JumpVelocity = if Humanoid.UseJumpPower then Humanoid.JumpPower else math.sqrt(2 * workspace.Gravity * Humanoid.JumpHeight)
+					local TotalAirTime = (2 * JumpVelocity / workspace.Gravity) - 0.05
+					if TotalAirTime <= 0 then
+						return
+					end
+
+					local Look = Root.CFrame.LookVector
+					Look = Vector3.new(Look.X, 0, Look.Z)
+					local Move = Humanoid.MoveDirection
+					Move = Vector3.new(Move.X, 0, Move.Z)
+					local ForwardAmount = if Look.Magnitude > 0 and Move.Magnitude > 0 then Move.Unit:Dot(Look.Unit) else 0
+					local FlipDirection = if ForwardAmount < 0 then 1 else -1
+
+					State.Backflip.IsFlipping = true
+					Humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+
+					local BodyGyro = Instance.new("BodyGyro")
+					BodyGyro.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+					BodyGyro.P = 1000000
+					BodyGyro.D = 500
+					BodyGyro.CFrame = Root.CFrame
+					BodyGyro.Parent = Root
+					State.Backflip.Gyro = BodyGyro
+
+					local StartCFrame = Root.CFrame
+					local Elapsed = 0
+					State.Backflip.FlipConnection = RunService.Heartbeat:Connect(function(Dt)
+						if not Character.Parent or not Root.Parent or not BodyGyro.Parent then
+							if State.Backflip.FlipConnection then
+								State.Backflip.FlipConnection:Disconnect()
+								State.Backflip.FlipConnection = nil
+							end
+							State.Backflip.IsFlipping = false
+							State.Backflip.Gyro = nil
+							return
+						end
+
+						Humanoid.AutoRotate = false
+						Elapsed += Dt
+
+						if Elapsed >= TotalAirTime then
+							if State.Backflip.FlipConnection then
+								State.Backflip.FlipConnection:Disconnect()
+								State.Backflip.FlipConnection = nil
+							end
+							BodyGyro:Destroy()
+							State.Backflip.Gyro = nil
+							State.Backflip.IsFlipping = false
+							Humanoid.AutoRotate = true
+							Humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, not State.Backflip.Enabled)
+							return
+						end
+
+						local CurrentAngle = math.rad(360) * (Elapsed / TotalAirTime) * FlipDirection
+						BodyGyro.CFrame = StartCFrame * CFrame.Angles(CurrentAngle, 0, 0)
+					end)
+				end)
+			else
+				if State.Backflip.Connection then
+					State.Backflip.Connection:Disconnect()
+					State.Backflip.Connection = nil
+				end
+			end
+		end
+
+		return `Backflip {(State.Backflip.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("reset", {
+	description = "Reset",
+	callback = function(Ctx)
+		local Character = LocalPlayer.Character
+		local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+		if not Humanoid then
+			Ctx.error("No character found.")
+			return
+		end
+		Humanoid.Health = 0
+		return "Resetting..."
+	end,
+})
+
+RegisterCommand("refresh", {
+	description = "Refresh",
+	callback = function(Ctx)
+		local Character = LocalPlayer.Character
+		local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not Character or not Root then
+			Ctx.error("No character found.")
+			return
+		end
+
+		local ReturnCFrame = Root.CFrame
+		Character:Destroy()
+
+		task.spawn(function()
+			while LocalPlayer.Character == Character or LocalPlayer.Character == nil do
+				task.wait()
+			end
+			local NewRoot = LocalPlayer.Character:WaitForChild("HumanoidRootPart", 10) :: BasePart?
+			if NewRoot then
+				NewRoot.CFrame = ReturnCFrame
+			end
+		end)
+
+		return "Refreshing..."
+	end,
+})
+
+RegisterCommand("fov", {
+	description = "FOV",
+	arguments = function()
+		return Centurion.optional(Centurion.args.number("value", "Field of view 0-180"))
+	end,
+	callback = function(Ctx, Value)
+		local Camera = workspace.CurrentCamera
+		if not Camera then
+			Ctx.error("No camera found.")
+			return
+		end
+
+		if State.Defaults.FieldOfView == nil then
+			State.Defaults.FieldOfView = Camera.FieldOfView
+			SaveSettings()
+		end
+
+		if Value == nil then
+			Camera.FieldOfView = State.Defaults.FieldOfView
+			return `FOV restored to {State.Defaults.FieldOfView}`
+		end
+
+		if Value < 0 or Value > 180 then
+			Ctx.error("FOV must be between 0 and 180.")
+			return
+		end
+
+		Camera.FieldOfView = Value
+		return `FOV set to {Value}`
+	end,
+})
+
+RegisterCommand("esp", {
+	description = "ESP",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.Enabled else Value
+		if Target and (typeof(Drawing) ~= "table" or typeof(Drawing.new) ~= "function") then
+			Ctx.error("Drawing API is not available in this environment.")
+			return
+		end
+		State.ESP.Enabled = Target
+		if Target then
+			ConnectESP()
+		end
+		SaveSettings()
+		return `ESP {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("esp name", {
+	description = "ESP name",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.Name else Value
+		if Target and (typeof(Drawing) ~= "table" or typeof(Drawing.new) ~= "function") then
+			Ctx.error("Drawing API is not available in this environment.")
+			return
+		end
+		State.ESP.Name = Target
+		SaveSettings()
+		return `ESP name {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("esp health", {
+	description = "ESP health",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.Health else Value
+		if Target and (typeof(Drawing) ~= "table" or typeof(Drawing.new) ~= "function") then
+			Ctx.error("Drawing API is not available in this environment.")
+			return
+		end
+		State.ESP.Health = Target
+		SaveSettings()
+		return `ESP health {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("esp distance", {
+	description = "ESP distance",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.Distance else Value
+		if Target and (typeof(Drawing) ~= "table" or typeof(Drawing.new) ~= "function") then
+			Ctx.error("Drawing API is not available in this environment.")
+			return
+		end
+		State.ESP.Distance = Target
+		SaveSettings()
+		return `ESP distance {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("esp teamcolor", {
+	description = "ESP team color",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.TeamColor else Value
+		State.ESP.TeamColor = Target
+		SaveSettings()
+		return `ESP team color {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("tracers", {
+	description = "Tracer",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.Tracer else Value
+		if Target and (typeof(Drawing) ~= "table" or typeof(Drawing.new) ~= "function") then
+			Ctx.error("Drawing API is not available in this environment.")
+			return
+		end
+		State.ESP.Tracer = Target
+		if Target then
+			ConnectESP()
+		end
+		SaveSettings()
+		return `Tracer {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("tracers teamcolor", {
+	description = "Tracer team color",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.TracerTeamColor else Value
+		State.ESP.TracerTeamColor = Target
+		SaveSettings()
+		return `Tracer team color {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("arrows", {
+	description = "Arrows",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.Arrows else Value
+		if Target and (typeof(Drawing) ~= "table" or typeof(Drawing.new) ~= "function") then
+			Ctx.error("Drawing API is not available in this environment.")
+			return
+		end
+		State.ESP.Arrows = Target
+		if Target then
+			ConnectESP()
+		end
+		SaveSettings()
+		return `Arrows {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("arrows teamcolor", {
+	description = "Arrow team color",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.ESP.ArrowsTeamColor else Value
+		State.ESP.ArrowsTeamColor = Target
+		SaveSettings()
+		return `Arrow team color {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("fpscap", {
+	description = "FPS cap",
+	arguments = function()
+		return Centurion.optional(Centurion.args.number("value", "Frames per second to cap at"))
+	end,
+	callback = function(Ctx, Value)
+		if typeof(setfpscap) ~= "function" then
+			Ctx.error("setfpscap is not available in this environment.")
+			return
+		end
+		if Value == nil then
+			setfpscap(0)
+			return "FPS uncapped"
+		end
+		if Value <= 0 then
+			Ctx.error("FPS cap must be above 0, or omitted to uncap.")
+			return
+		end
+		setfpscap(Value)
+		return `FPS cap set to {Value}`
+	end,
+})
+
+RegisterCommand("alignmentkeys", {
+	description = "Alignment keys",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.AlignmentKeys.Enabled else Value
+
+		if Target ~= State.AlignmentKeys.Enabled then
+			State.AlignmentKeys.Enabled = Target
+
+			if Target then
+				State.AlignmentKeys.Emotes = StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu)
+				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, false)
+				State.AlignmentKeys.Connection = UserInputService.InputBegan:Connect(function(Input, GameProcessed)
+					if GameProcessed then
+						return
+					end
+					local Camera = workspace.CurrentCamera
+					if not Camera then
+						return
+					end
+					if Input.KeyCode == Enum.KeyCode.Comma then
+						Camera:PanUnits(-1)
+					end
+					if Input.KeyCode == Enum.KeyCode.Period then
+						Camera:PanUnits(1)
+					end
+				end)
+			else
+				if State.AlignmentKeys.Connection then
+					State.AlignmentKeys.Connection:Disconnect()
+					State.AlignmentKeys.Connection = nil
+				end
+				if State.AlignmentKeys.Emotes ~= nil then
+					StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, State.AlignmentKeys.Emotes :: boolean)
+					State.AlignmentKeys.Emotes = nil
+				end
+			end
+		end
+
+		return `Alignment keys {(State.AlignmentKeys.Enabled and "on" or "off")}`
+	end,
+})
+
+RegisterCommand({ "freecam", "fc" }, {
+	description = "Freecam",
+	arguments = function()
+		return Centurion.optional(Centurion.args.number("speed", "Camera move speed (default 50)"))
+	end,
+	callback = function(Ctx, Speed)
+		if Speed then
+			if Speed <= 0 then
+				Ctx.error("Speed must be above 0.")
+				return
+			end
+			State.Freecam.Speed = Speed
+			SaveSettings()
+		end
+
+		local Target = if Speed == nil then not State.Freecam.Enabled else true
+
+		if Target and not workspace.CurrentCamera then
+			Ctx.error("No camera found.")
+			return
+		end
+
+		if Target ~= State.Freecam.Enabled then
+			State.Freecam.Enabled = Target
+
+			if Target then
+				StartFreecam()
+			else
+				StopFreecam()
+			end
+		end
+
+		return `Freecam {(State.Freecam.Enabled and "on" or "off")} (speed {State.Freecam.Speed})`
+	end,
+})
+
+RegisterCommand("chatdebug", {
+	description = "Chat debug",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(ctx, value)
+		local Target = if value == nil then not State.ChatDebug else value
+		State.ChatDebug = Target
+		return `Chat debug {(Target and "on" or "off")}`
+	end,
+})
+
+--[[ RegisterCommand("fling", {
+	description = "Fling",
+	arguments = function()
+		return Centurion.optional(Centurion.args.string("target", "Player name, or off")),
+			Centurion.optional(Centurion.args.number("strength", "Fling strength percent (default walkfling strength)"))
+	end,
+	callback = function(Ctx, TargetName, Strength)
+		if Strength then
+			if Strength <= 0 then
+				Ctx.error("Strength must be above 0.")
+				return
+			end
+			Strength = math.min(Strength, 1000)
+		end
+
+		if TargetName == nil or TargetName:lower() == "off" then
+			if State.Fling.Target then
+				State.Fling.Target = nil
+				local FlingHumanoid = State.Fling.Humanoid
+				if FlingHumanoid and FlingHumanoid.Parent then
+					local PreviousPlatformStand = State.Fling.PreviousPlatformStand
+					pcall(function()
+						FlingHumanoid.PlatformStand = PreviousPlatformStand
+					end)
+				end
+				if State.Fling.Root and State.Fling.OriginalPart and typeof(sethiddenproperty) == "function" then
+					pcall(sethiddenproperty, State.Fling.Root, "PhysicsRepRootPart", State.Fling.OriginalPart)
+				end
+				State.Fling.Root = nil
+				State.Fling.Humanoid = nil
+				State.Fling.AppliedPart = nil
+				State.Fling.OriginalPart = nil
+				State.Fling.ReturnCFrame = nil
+			end
+			return "Fling off"
+		end
+
+		local Result = Centurion.transform_arg(Ctx.executor, PlayerArg :: any, TargetName)
+		if not Result.success then
+			Ctx.error(Result.error)
+			return
+		end
+		local Target = Result.value :: Player
+
+		local WasFlinging = State.Fling.Target ~= nil
+		State.Fling.Target = Target
+		State.Fling.Strength = Strength
+		State.Fling.StartedAt = os.clock()
+
+		if not WasFlinging then
+			local SetHidden = sethiddenproperty
+			State.Fling.Thread = task.spawn(pcall, function()
+				local Movel = 0.1
+
+				while State.Fling.Target do
+					local CurrentTarget = State.Fling.Target
+					local Character = LocalPlayer.Character
+					local TargetCharacter = CurrentTarget and CurrentTarget.Character
+					local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					local TargetPart = TargetCharacter and TargetCharacter:FindFirstChild("HumanoidRootPart") :: BasePart?
+
+					if Character and Character:IsDescendantOf(workspace) and Root and Root.Parent and TargetPart and TargetPart.Parent and not Character:FindFirstChildOfClass("ForceField") then
+						local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+
+						if State.Fling.ReturnCFrame == nil then
+							State.Fling.ReturnCFrame = Root.CFrame
+						end
+
+						local Flung = TargetPart.AssemblyLinearVelocity.Magnitude > 100
+						local TimedOut = os.clock() - State.Fling.StartedAt > 20
+						if Flung or TimedOut then
+							State.Fling.Target = nil
+							if Humanoid and Humanoid.Parent then
+								local PreviousPlatformStand = State.Fling.PreviousPlatformStand
+								pcall(function()
+									Humanoid.PlatformStand = PreviousPlatformStand
+								end)
+							end
+							if State.Fling.OriginalPart and typeof(SetHidden) == "function" then
+								pcall(SetHidden, Root, "PhysicsRepRootPart", State.Fling.OriginalPart)
+							end
+							State.Fling.Root = nil
+							State.Fling.Humanoid = nil
+							State.Fling.AppliedPart = nil
+							State.Fling.OriginalPart = nil
+							if State.Fling.ReturnCFrame then
+								Root.CFrame = State.Fling.ReturnCFrame
+								State.Fling.ReturnCFrame = nil
+							end
+							if Flung then
+								Notify("Fling complete", `Teleported back after flinging {CurrentTarget.Name}`, "success")
+								if CenturionUI.Notify then
+									CenturionUI.Notify(`Fling complete: teleported back after flinging {CurrentTarget.Name}`, true, "Fling")
+								end
+							else
+								Notify("Fling timeout", `Returning after 20s flinging {CurrentTarget.Name}`, "error")
+								if CenturionUI.Notify then
+									CenturionUI.Notify("Fling timed out after 20 seconds: teleported back", false, "Fling")
+								end
+							end
+							break
+						end
+
+						if State.Fling.Root ~= Root then
+							State.Fling.Root = Root
+							State.Fling.Humanoid = Humanoid
+							State.Fling.PreviousPlatformStand = if Humanoid then Humanoid.PlatformStand else false
+							State.Fling.AppliedPart = nil
+							if typeof(gethiddenproperty) == "function" then
+								local Ok, Original = pcall(gethiddenproperty, Root, "PhysicsRepRootPart")
+								if Ok and typeof(Original) == "Instance" then
+									State.Fling.OriginalPart = Original :: BasePart
+								end
+							end
+						end
+
+						if typeof(SetHidden) == "function" and State.Fling.AppliedPart ~= TargetPart then
+							if pcall(SetHidden, Root, "PhysicsRepRootPart", TargetPart) then
+								State.Fling.AppliedPart = TargetPart
+							end
+						end
+
+						if Humanoid and not Humanoid.PlatformStand then
+							pcall(function()
+								Humanoid.PlatformStand = true
+							end)
+						end
+
+						RunService.Heartbeat:Wait()
+
+						local Vel = Root.AssemblyLinearVelocity
+						local Scale = (State.Fling.Strength or State.WalkFling.Strength) / 100
+						pcall(function()
+							Root.CFrame = TargetPart.CFrame * CFrame.new((math.random() * 2 - 1), (math.random() * 2 - 1), (math.random() * 2 - 1))
+							Root.AssemblyLinearVelocity = Vel * 8000 * Scale + Vector3.new(0, 7000 * Scale, 0)
+						end)
+
+						RunService.RenderStepped:Wait()
+
+						if Character.Parent and Root.Parent and TargetPart.Parent then
+							pcall(function()
+								Root.CFrame = TargetPart.CFrame * CFrame.new((math.random() * 2 - 1), (math.random() * 2 - 1), (math.random() * 2 - 1))
+								Root.AssemblyLinearVelocity = Vel
+							end)
+						end
+
+						RunService.Stepped:Wait()
+
+						if Character.Parent and Root.Parent and TargetPart.Parent then
+							pcall(function()
+								Root.CFrame = TargetPart.CFrame * CFrame.new((math.random() * 2 - 1), (math.random() * 2 - 1), (math.random() * 2 - 1))
+								Root.AssemblyLinearVelocity = Vel + Vector3.new(0, Movel, 0)
+							end)
+							Movel = Movel * -1
+						end
+					else
+						task.wait()
+					end
+				end
+			end)
+		end
+
+		return `Flinging {Target.Name} (strength {(Strength or State.WalkFling.Strength)}%)`
+	end,
+}) ]]
+
+RegisterCommand("maxzoom", {
+	description = "Max zoom",
+	arguments = function()
+		return Centurion.optional(Centurion.args.number("value", "Max zoom distance"))
+	end,
+	callback = function(Ctx, Value)
+		if State.Defaults.CameraMaxZoomDistance == nil then
+			State.Defaults.CameraMaxZoomDistance = LocalPlayer.CameraMaxZoomDistance
+			SaveSettings()
+		end
+
+		if Value == nil then
+			LocalPlayer.CameraMaxZoomDistance = State.Defaults.CameraMaxZoomDistance
+			return `Max zoom restored to {State.Defaults.CameraMaxZoomDistance}`
+		end
+
+		if Value < 0 then
+			Ctx.error("Max zoom cannot be negative.")
+			return
+		end
+
+		LocalPlayer.CameraMaxZoomDistance = Value
+		return `Max zoom set to {Value}`
+	end,
+})
+
+RegisterCommand("thirdperson", {
+	description = "Third person",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Captured = false
+		if State.Defaults.CameraMode == nil then
+			State.Defaults.CameraMode = LocalPlayer.CameraMode
+			Captured = true
+		end
+		if State.Defaults.CameraMinZoomDistance == nil then
+			State.Defaults.CameraMinZoomDistance = LocalPlayer.CameraMinZoomDistance
+			Captured = true
+		end
+		if Captured then
+			SaveSettings()
+		end
+
+		local Target = if Value == nil then LocalPlayer.CameraMode ~= Enum.CameraMode.Classic else Value
+
+		if Target then
+			LocalPlayer.CameraMode = Enum.CameraMode.Classic
+			LocalPlayer.CameraMinZoomDistance = 10
+			task.delay(0.15, function()
+				LocalPlayer.CameraMinZoomDistance = State.Defaults.CameraMinZoomDistance :: number
+			end)
+		else
+			LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+			LocalPlayer.CameraMinZoomDistance = State.Defaults.CameraMinZoomDistance :: number
+		end
+
+		return `Third person {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("debugownership", {
+	description = "Ownership debug",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.OwnershipDebug.Enabled else Value
+
+		if Target ~= State.OwnershipDebug.Enabled then
+			State.OwnershipDebug.Enabled = Target
+
+			if Target then
+				State.OwnershipDebug.WasOwned = false
+				State.OwnershipDebug.Connection = RunService.Heartbeat:Connect(function()
+					local Character = LocalPlayer.Character
+					local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if not Root then
+						return
+					end
+
+					local Owned = false
+					local Ok, Owner = pcall(function()
+						return Root:GetNetworkOwner()
+					end)
+					if Ok then
+						Owned = Owner == LocalPlayer
+					end
+
+					if Owned then
+						State.OwnershipDebug.WasOwned = true
+					elseif State.OwnershipDebug.WasOwned then
+						State.OwnershipDebug.WasOwned = false
+						Notify("Network ownership lost", "Your root part is no longer owned by you", "error")
+						if CenturionUI.Notify then
+							CenturionUI.Notify("Lost network ownership of HumanoidRootPart", false, "Ownership debug")
+						end
+					end
+				end)
+			else
+				State.OwnershipDebug.WasOwned = false
+				if State.OwnershipDebug.Connection then
+					State.OwnershipDebug.Connection:Disconnect()
+					State.OwnershipDebug.Connection = nil
+				end
+			end
+		end
+
+		return `Ownership debug {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("float", {
+	description = "Float",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off")),
+			Centurion.optional(Centurion.args.number("speed", "Float height speed (default 10)"))
+	end,
+	callback = function(Ctx, Value, Speed)
+		if Speed then
+			if Speed <= 0 then
+				Ctx.error("Speed must be above 0.")
+				return
+			end
+			State.Float.Speed = Speed
+			SaveSettings()
+		end
+
+		local Target = if Value == nil then not State.Float.Enabled else Value
+
+		if Target ~= State.Float.Enabled then
+			State.Float.Enabled = Target
+
+			if Target then
+				State.Float.YLevel = nil
+				State.Float.Connection = RunService.Stepped:Connect(function(Dt)
+					local Character = LocalPlayer.Character
+					local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if not Root then
+						State.Float.YLevel = nil
+						return
+					end
+
+					if not State.Float.YLevel then
+						State.Float.YLevel = Root.Position.Y
+					end
+
+					local Typing = UserInputService:GetFocusedTextBox() ~= nil
+					local Vertical = 0
+					if not Typing and UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+						Vertical += 1
+					end
+					if not Typing and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+						Vertical -= 1
+					end
+					State.Float.YLevel = math.clamp(State.Float.YLevel + Vertical * (State.Float.Speed / 5000) * Dt, -10000, 10000)
+
+					local Vel = Root.AssemblyLinearVelocity
+					Root.AssemblyLinearVelocity = Vector3.new(Vel.X, 0, Vel.Z)
+					Root.CFrame += Vector3.new(0, State.Float.YLevel - Root.Position.Y, 0)
+				end)
+			else
+				if State.Float.Connection then
+					State.Float.Connection:Disconnect()
+					State.Float.Connection = nil
+				end
+			end
+		end
+
+		return `Float {(Target and "on" or "off")} (speed {State.Float.Speed})`
+	end,
+})
+
+RegisterCommand("antifling", {
+	description = "AntiFling",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Target = if Value == nil then not State.AntiFling.Enabled else Value
+
+		if Target ~= State.AntiFling.Enabled then
+			SetAntiFling(Target)
+			SaveSettings()
+		end
+
+		return `AntiFling {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("speed", {
+	description = "Speed",
+	arguments = function()
+		return Centurion.optional(Centurion.args.string("value", "true, false, or toggling (omitted toggles)")),
+			Centurion.optional(Centurion.args.number("speed", "Speed in studs per frame (default 1)"))
+	end,
+	callback = function(Ctx, Value, Speed)
+		if Speed then
+			if Speed <= 0 then
+				Ctx.error("Speed must be above 0.")
+				return
+			end
+			State.Speed.Value = Speed
+			SaveSettings()
+		end
+
+		local Target = not State.Speed.Enabled
+		if Value ~= nil then
+			local Lowered = Value:lower()
+			if Lowered == "true" or Lowered == "on" then
+				Target = true
+			elseif Lowered == "false" or Lowered == "off" then
+				Target = false
+			elseif Lowered ~= "toggling" then
+				Ctx.error("Speed expects true, false, or toggling.")
+				return
+			end
+		end
+
+		if Target ~= State.Speed.Enabled then
+			State.Speed.Enabled = Target
+
+			if Target then
+				State.Speed.Connection = RunService.Stepped:Connect(function()
+					if UserInputService:GetFocusedTextBox() ~= nil then
+						return
+					end
+					local Character = LocalPlayer.Character
+					local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+					local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if not Humanoid or not Root then
+						return
+					end
+					Root.CFrame += Humanoid.MoveDirection * (State.Speed.Value / 10)
+				end)
+			else
+				if State.Speed.Connection then
+					State.Speed.Connection:Disconnect()
+					State.Speed.Connection = nil
+				end
+			end
+		end
+
+		return `Speed {(Target and "on" or "off")} (value {State.Speed.Value})`
+	end,
+})
+
+RegisterCommand("sit", {
+	description = "Sit",
+	arguments = function()
+		return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+	end,
+	callback = function(Ctx, Value)
+		local Character = LocalPlayer.Character
+		local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+		if not Humanoid then
+			Ctx.error("No character found.")
+			return
+		end
+		local Target = if Value == nil then not Humanoid.Sit else Value
+		Humanoid.Sit = Target
+		return `Sit {(Target and "on" or "off")}`
+	end,
+})
+
+RegisterCommand("gravity", {
+	description = "Gravity",
+	arguments = function()
+		return Centurion.args.number("value", "Gravity value")
+	end,
+	callback = function(Ctx, Value)
+		if Value < 0 then
+			Ctx.error("Gravity cannot be negative.")
+			return
+		end
+		if State.Defaults.Gravity == nil then
+			State.Defaults.Gravity = workspace.Gravity
+			SaveSettings()
+		end
+		workspace.Gravity = Value
+		return `Gravity set to {Value}`
+	end,
+})
+
+RegisterCommand("setpos", {
+	description = "Teleport to a position",
+	arguments = function()
+		return Centurion.args.vector3("position", "Position as x,y,z")
+	end,
+	callback = function(Ctx, Position)
+		local Character = LocalPlayer.Character
+		local Root = Character and Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not Root then
+			Ctx.error("No character found.")
+			return
+		end
+		Root.CFrame = CFrame.new(Position) * (Root.CFrame - Root.CFrame.Position)
+		return `Teleported to {Position}`
+	end,
+})
 
 Centurion.register_command({ "help", "?" }, {
     description = "show command syntax: help [command]",
@@ -11840,7 +15688,7 @@ Centurion.register_command("destroy", {
     callback = function(Ctx)
         setAutoRestartDisabled()
         sendCommandRaw("disconnect")
-        stopAllSelf()
+        DestroyAll()
         print("[host] destroying host (bots disconnected, auto-restart/rejoin disabled)")
         stopHost("Destroyed by user")
         pcall(function()
@@ -11882,64 +15730,6 @@ Centurion.execute_command = function(Executor, Name, Args, Input)
     end
     return OriginalHostExecuteCommand(Executor, Name, Args, Input)
 end
-
-local HostTextChatService = game:GetService("TextChatService")
-HostTextChatService.SendingMessage:Connect(function(Message)
-    local Text = Message.Text
-    if string.sub(Text, 1, 1) ~= "." then
-        return
-    end
-    local Rest = string.sub(Text, 2)
-    local First, Second = string.match(Rest, "^%s*(%S+)%s+(%S+)")
-    if not First then
-        First = string.lower(string.match(Rest, "^%s*(%S*)") or "")
-    else
-        First = string.lower(First)
-    end
-    if First == "bots" then
-        local RosterText, RosterErr = fetchRosterText()
-        if RosterText == nil then
-            notify("error", RosterErr or "Failed to fetch bot list.")
-        else
-            notify("info", RosterText)
-        end
-        return
-    end
-    if First == "follow" or First == "guard" or First == "fling" then
-        local PlayerToken = Second
-        if PlayerToken == nil or PlayerToken == "" then
-            if First == "fling" then
-                notify("error", "Usage: .fling <player>")
-                return
-            end
-            PlayerToken = "@me"
-        end
-        local Result = Centurion.execute_text(First .. " " .. PlayerToken)
-        if Result and Result.response then
-            if Result.response.success then
-                if Result.response.message ~= "" then
-                    notify("info", Result.response.message)
-                end
-            else
-                notify("error", Result.response.message)
-            end
-        end
-        return
-    end
-    if First ~= "clear" then
-        return
-    end
-    local Result = Centurion.execute_text("clear")
-    if Result and Result.response then
-        if Result.response.success then
-            if Result.response.message ~= "" then
-                notify("info", Result.response.message)
-            end
-        else
-            notify("error", Result.response.message)
-        end
-    end
-end)
 
 if sharedState then
     sharedState.BotHostCenturion = Centurion
@@ -12133,4 +15923,5 @@ task.spawn(function()
         end
     end
 end)
+
 
