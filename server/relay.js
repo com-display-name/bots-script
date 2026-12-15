@@ -5,7 +5,7 @@ const COMMAND_KEEP_MS = 10 * 60 * 1000;
 const QUEUE_LIMIT = 100;
 
 const TARGET_FIRST_VERBS = new Set(['tp', 'follow']);
-const BOTS_ONLY_VERBS = new Set(['ping', 'jump', 'respawn', 'unfollow', 'leave', 'disconnect']);
+const BOTS_ONLY_VERBS = new Set(['ping', 'jump', 'respawn', 'unfollow', 'leave', 'disconnect', 'disablereconnect']);
 const COMMAND_ALIASES = { goto: 'tp', teleport: 'tp', tpto: 'tp', fetch: 'bring', reset: 'respawn' };
 const META_VERBS = new Set(['list', 'bots', 'online']);
 

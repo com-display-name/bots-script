@@ -11767,6 +11767,23 @@ Centurion.register_command("destroy", {
     end,
 })
 
+Centurion.register_command("disablereconnect", {
+    description = "disable auto-reconnect/restart on server hop (host and bots): disablereconnect <bots...> (bots omitted = all)",
+    arguments = function()
+        return Centurion.optional(Centurion.rest(Centurion.args.string("args", "Bots")))
+    end,
+    callback = function(Ctx, Args)
+        setAutoRestartDisabled()
+        local raw = trimString(Ctx.input or "disablereconnect")
+        local Sent, Err = sendCommandRaw(raw)
+        if not Sent then
+            Ctx.error(Err or "Failed to send command to relay.")
+            return
+        end
+        return "Auto-reconnect disabled"
+    end,
+})
+
 local OriginalHostExecuteText = Centurion.execute_text
 Centurion.execute_text = function(Text)
     if string.sub(Text, 1, 1) == "." then

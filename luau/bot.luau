@@ -1003,6 +1003,11 @@ local function handlerDisconnect()
     return true, "disconnecting"
 end
 
+local function handlerDisableReconnect()
+    setAutoRestartDisabled()
+    return true, "auto-reconnect disabled"
+end
+
 local COMMANDS = {
     bring = handlerBring,
     fetch = handlerBring,
@@ -1021,6 +1026,7 @@ local COMMANDS = {
     help = handlerHelp,
     leave = handlerLeave,
     disconnect = handlerDisconnect,
+    disablereconnect = handlerDisableReconnect,
 }
 
 local function sendResult(command, ok, message)
