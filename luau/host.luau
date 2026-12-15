@@ -247,20 +247,6 @@ local function sendWebSocket(socket, payload)
 end
 
 local COMMAND_SYNTAX = {
-    bring = "bring [to <player>] <bots...>",
-    tp = "tp <player> <bots...>",
-    goto = "tp <player> <bots...>",
-    teleport = "tp <player> <bots...>",
-    fetch = "bring [to <player>] <bots...>",
-    fling = "fling <player> <bots...>",
-    follow = "follow <player> <bots...>",
-    unfollow = "unfollow <bots...>",
-    ping = "ping <bots...>",
-    jump = "jump <bots...>",
-    respawn = "respawn <bots...>",
-    noclip = "noclip [on|off] <bots...>",
-    reset = "respawn <bots...>",
-    leave = "leave <bots...>",
     list = "list",
     bots = "list",
 }
@@ -11055,17 +11041,679 @@ local function defineRelayCommand(verb, description, aliases)
 end
 
 
-defineRelayCommand("bring", "bots teleport to you: bring [to <player>] <bots...> (bots omitted = all)", {"fetch"})
-defineRelayCommand("tp", "bots teleport to a player: tp <player> <bots...> (bots omitted = all)", {"goto", "teleport", "tpto"})
-defineRelayCommand("fling", "bots fling a player: fling <player> <bots...> (bots omitted = all, uses noclip)")
-defineRelayCommand("follow", "bots follow a player: follow <player> <bots...> (bots omitted = all, uses noclip)")
-defineRelayCommand("unfollow", "bots stop following: unfollow <bots...> (bots omitted = all)")
-defineRelayCommand("ping", "bots reply with status: ping <bots...> (bots omitted = all)")
-defineRelayCommand("jump", "bots jump: jump <bots...> (bots omitted = all)")
-defineRelayCommand("noclip", "bots toggle noclip: noclip [on|off] <bots...> (bots omitted = all)")
-defineRelayCommand("respawn", "bots respawn: respawn <bots...> (bots omitted = all)", {"reset"})
-defineRelayCommand("leave", "bots leave the game: leave <bots...> (bots omitted = all)")
 defineRelayCommand("list", "show online bots (host only)", {"bots"})
+
+-- self commands (host player only) -----------------------------------------
+local SelfRunService = game:GetService("RunService")
+local SelfUserInputService = game:GetService("UserInputService")
+
+local function registerSelfCommand(name, definition)
+    local callback = definition.callback
+    definition.callback = function(Ctx, ...)
+        local packed = table.pack(...)
+        for i = 1, packed.n do
+            local arg = packed[i]
+            if type(arg) == "number" and arg ~= arg then
+                Ctx.error("NaN is not a valid value.")
+                return
+            end
+        end
+        local ok, result = pcall(callback, Ctx, table.unpack(packed, 1, packed.n))
+        if not ok then
+            Ctx.error(tostring(result))
+            return
+        end
+        return result
+    end
+    Centurion.register_command(name, definition)
+end
+
+local selfNoclipEnabled = false
+local selfNoclipConnection = nil
+local selfNoclipModified = {}
+local selfNoclipLastCharacter = nil
+
+local function enableSelfNoclip()
+    if selfNoclipEnabled then
+        return
+    end
+    selfNoclipEnabled = true
+    selfNoclipConnection = SelfRunService.Stepped:Connect(function()
+        local character = LP.Character
+        if not character then
+            return
+        end
+        if character ~= selfNoclipLastCharacter then
+            selfNoclipLastCharacter = character
+            table.clear(selfNoclipModified)
+        end
+        for _, part in character:GetDescendants() do
+            if part:IsA("BasePart") or part:IsA("Part") or part:IsA("MeshPart") then
+                selfNoclipModified[part] = true
+                part.CanCollide = false
+                part.CanQuery = false
+                part.CanTouch = false
+            end
+        end
+    end)
+end
+
+local function disableSelfNoclip()
+    if not selfNoclipEnabled then
+        return
+    end
+    selfNoclipEnabled = false
+    if selfNoclipConnection then
+        selfNoclipConnection:Disconnect()
+        selfNoclipConnection = nil
+    end
+    for part in selfNoclipModified do
+        part.CanCollide = true
+        part.CanQuery = true
+        part.CanTouch = true
+    end
+    table.clear(selfNoclipModified)
+end
+
+registerSelfCommand("noclip", {
+    description = "Noclip",
+    arguments = function()
+        return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+    end,
+    callback = function(Ctx, Value)
+        local target = if Value == nil then not selfNoclipEnabled else Value
+        if target ~= selfNoclipEnabled then
+            if target then
+                enableSelfNoclip()
+            else
+                disableSelfNoclip()
+            end
+        end
+        return "Noclip " .. (selfNoclipEnabled and "on" or "off")
+    end,
+})
+
+local selfFlyEnabled = false
+local selfFlyConnection = nil
+local selfFlySpeed = 50
+local selfFlyNoclipForced = false
+local selfFlyYLevel = nil
+local selfFlyPreviousPlatformStand = false
+local selfFlyPlatformStandSaved = false
+local selfFlyHumanoid = nil
+
+local function setSelfFly(enabled)
+    if enabled == selfFlyEnabled then
+        return
+    end
+    selfFlyEnabled = enabled
+    if enabled then
+        if not selfNoclipEnabled then
+            selfFlyNoclipForced = true
+            enableSelfNoclip()
+        end
+        selfFlyYLevel = nil
+        selfFlyConnection = SelfRunService.PreSimulation:Connect(function(dt)
+            local character = LP.Character
+            local camera = workspace.CurrentCamera
+            if not character or not camera then
+                selfFlyYLevel = nil
+                return
+            end
+            local root = character:FindFirstChild("HumanoidRootPart")
+            if not root then
+                selfFlyYLevel = nil
+                return
+            end
+            if selfFlyNoclipForced and not selfNoclipEnabled then
+                enableSelfNoclip()
+            end
+            if not selfFlyYLevel then
+                selfFlyYLevel = root.Position.Y
+            end
+            local typing = SelfUserInputService:GetFocusedTextBox() ~= nil
+            local vertical = 0
+            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                vertical += 1
+            end
+            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+                vertical -= 1
+            end
+            selfFlyYLevel += vertical * selfFlySpeed * dt
+            local look = camera.CFrame.LookVector
+            look = Vector3.new(look.X, 0, look.Z)
+            if look.Magnitude > 0 then
+                look = look.Unit
+            end
+            local right = camera.CFrame.RightVector
+            right = Vector3.new(right.X, 0, right.Z)
+            if right.Magnitude > 0 then
+                right = right.Unit
+            end
+            local move = Vector3.zero
+            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.W) then
+                move += look
+            end
+            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.S) then
+                move -= look
+            end
+            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.D) then
+                move += right
+            end
+            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.A) then
+                move -= right
+            end
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+            root.CFrame += move * selfFlySpeed * dt
+            root.CFrame += Vector3.new(0, selfFlyYLevel - root.Position.Y, 0)
+            local humanoid = character:FindFirstChildOfClass("Humanoid")
+            if humanoid and selfFlyHumanoid ~= humanoid then
+                selfFlyHumanoid = humanoid
+                selfFlyPreviousPlatformStand = humanoid.PlatformStand
+                selfFlyPlatformStandSaved = true
+            end
+            if humanoid and not humanoid.PlatformStand then
+                humanoid.PlatformStand = true
+            end
+            root.CFrame = CFrame.new(root.CFrame.Position) * (camera.CFrame - camera.CFrame.Position)
+        end)
+    else
+        selfFlyYLevel = nil
+        if selfFlyConnection then
+            selfFlyConnection:Disconnect()
+            selfFlyConnection = nil
+        end
+        if selfFlyNoclipForced then
+            selfFlyNoclipForced = false
+            disableSelfNoclip()
+        end
+        if selfFlyPlatformStandSaved then
+            local character = LP.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            if humanoid then
+                humanoid.PlatformStand = selfFlyPreviousPlatformStand
+            end
+            selfFlyPlatformStandSaved = false
+        end
+        selfFlyHumanoid = nil
+    end
+end
+
+registerSelfCommand("fly", {
+    description = "Fly",
+    arguments = function()
+        return Centurion.optional(Centurion.args.boolean("value", "on/off")),
+            Centurion.optional(Centurion.args.number("speed", "Fly speed"))
+    end,
+    callback = function(Ctx, Value, Speed)
+        if Speed then
+            if Speed <= 0 then
+                Ctx.error("Fly speed must be above 0.")
+                return
+            end
+            selfFlySpeed = Speed
+        end
+        local target = if Value == nil then not selfFlyEnabled else Value
+        setSelfFly(target)
+        return "Fly " .. (selfFlyEnabled and "on" or "off") .. " (speed " .. tostring(selfFlySpeed) .. ")"
+    end,
+})
+
+local selfFloatEnabled = false
+local selfFloatConnection = nil
+local selfFloatSpeed = 10
+local selfFloatYLevel = nil
+
+local function setSelfFloat(enabled)
+    if enabled == selfFloatEnabled then
+        return
+    end
+    selfFloatEnabled = enabled
+    if enabled then
+        selfFloatYLevel = nil
+        selfFloatConnection = SelfRunService.Stepped:Connect(function(dt)
+            local character = LP.Character
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if not root then
+                selfFloatYLevel = nil
+                return
+            end
+            if not selfFloatYLevel then
+                selfFloatYLevel = root.Position.Y
+            end
+            local typing = SelfUserInputService:GetFocusedTextBox() ~= nil
+            local vertical = 0
+            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                vertical += 1
+            end
+            if not typing and SelfUserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+                vertical -= 1
+            end
+            selfFloatYLevel = math.clamp(selfFloatYLevel + vertical * (selfFloatSpeed / 5000) * dt, -10000, 10000)
+            local vel = root.AssemblyLinearVelocity
+            root.AssemblyLinearVelocity = Vector3.new(vel.X, 0, vel.Z)
+            root.CFrame += Vector3.new(0, selfFloatYLevel - root.Position.Y, 0)
+        end)
+    else
+        selfFloatYLevel = nil
+        if selfFloatConnection then
+            selfFloatConnection:Disconnect()
+            selfFloatConnection = nil
+        end
+    end
+end
+
+registerSelfCommand("float", {
+    description = "Float",
+    arguments = function()
+        return Centurion.optional(Centurion.args.boolean("value", "on/off")),
+            Centurion.optional(Centurion.args.number("speed", "Float height speed (default 10)"))
+    end,
+    callback = function(Ctx, Value, Speed)
+        if Speed then
+            if Speed <= 0 then
+                Ctx.error("Float speed must be above 0.")
+                return
+            end
+            selfFloatSpeed = Speed
+        end
+        local target = if Value == nil then not selfFloatEnabled else Value
+        setSelfFloat(target)
+        return "Float " .. (selfFloatEnabled and "on" or "off") .. " (speed " .. tostring(selfFloatSpeed) .. ")"
+    end,
+})
+
+local selfSpeedEnabled = false
+local selfSpeedConnection = nil
+local selfSpeedValue = 1
+
+local function setSelfSpeed(enabled)
+    if enabled == selfSpeedEnabled then
+        return
+    end
+    selfSpeedEnabled = enabled
+    if enabled then
+        selfSpeedConnection = SelfRunService.Stepped:Connect(function()
+            if SelfUserInputService:GetFocusedTextBox() ~= nil then
+                return
+            end
+            local character = LP.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if not humanoid or not root then
+                return
+            end
+            root.CFrame += humanoid.MoveDirection * selfSpeedValue
+        end)
+    else
+        if selfSpeedConnection then
+            selfSpeedConnection:Disconnect()
+            selfSpeedConnection = nil
+        end
+    end
+end
+
+registerSelfCommand("speed", {
+    description = "Speed",
+    arguments = function()
+        return Centurion.optional(Centurion.args.boolean("value", "on/off")),
+            Centurion.optional(Centurion.args.number("speed", "Speed in studs per frame (default 1)"))
+    end,
+    callback = function(Ctx, Value, Speed)
+        if Speed then
+            if Speed <= 0 then
+                Ctx.error("Speed must be above 0.")
+                return
+            end
+            selfSpeedValue = Speed
+        end
+        local target = if Value == nil then not selfSpeedEnabled else Value
+        setSelfSpeed(target)
+        return "Speed " .. (selfSpeedEnabled and "on" or "off") .. " (value " .. tostring(selfSpeedValue) .. ")"
+    end,
+})
+
+local selfWalkSpeedValue = nil
+local selfWalkSpeedDefault = nil
+
+LP.CharacterAdded:Connect(function(character)
+    if selfWalkSpeedValue == nil then
+        return
+    end
+    local humanoid = character:WaitForChild("Humanoid", 10)
+    if humanoid then
+        humanoid.WalkSpeed = selfWalkSpeedValue
+    end
+end)
+
+registerSelfCommand("walkspeed", {
+    description = "WalkSpeed",
+    arguments = function()
+        return Centurion.optional(Centurion.args.number("speed", "Walk speed to set"))
+    end,
+    callback = function(Ctx, Speed)
+        local character = LP.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not humanoid then
+            Ctx.error("No character found.")
+            return
+        end
+        if selfWalkSpeedDefault == nil then
+            selfWalkSpeedDefault = humanoid.WalkSpeed
+        end
+        local amount = Speed or selfWalkSpeedDefault
+        selfWalkSpeedValue = Speed
+        humanoid.WalkSpeed = amount
+        if Speed then
+            return "WalkSpeed set to " .. tostring(amount)
+        end
+        return "WalkSpeed restored to " .. tostring(amount)
+    end,
+})
+
+registerSelfCommand({ "tp", "to" }, {
+    description = "Teleport",
+    arguments = function()
+        return Centurion.args.fuzzy_player("target", "Player")
+    end,
+    callback = function(Ctx, Target)
+        local character = LP.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root then
+            Ctx.error("No character found.")
+            return
+        end
+        local targetCharacter = Target.Character
+        local targetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
+        if not targetRoot then
+            Ctx.error(Target.Name .. " has no character.")
+            return
+        end
+        root.CFrame = targetRoot.CFrame
+        return "Teleported to " .. Target.Name
+    end,
+})
+
+registerSelfCommand({ "respawn", "reset" }, {
+    description = "Respawn",
+    callback = function(Ctx)
+        local character = LP.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not humanoid then
+            Ctx.error("No character found.")
+            return
+        end
+        humanoid.Health = 0
+        return "Resetting..."
+    end,
+})
+
+registerSelfCommand("jump", {
+    description = "Jump",
+    callback = function(Ctx)
+        local character = LP.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not humanoid then
+            Ctx.error("No character found.")
+            return
+        end
+        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        return "Jumping"
+    end,
+})
+
+registerSelfCommand("sit", {
+    description = "Sit",
+    arguments = function()
+        return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+    end,
+    callback = function(Ctx, Value)
+        local character = LP.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not humanoid then
+            Ctx.error("No character found.")
+            return
+        end
+        local target = if Value == nil then not humanoid.Sit else Value
+        humanoid.Sit = target
+        return "Sit " .. (target and "on" or "off")
+    end,
+})
+
+local selfInfJumpEnabled = false
+local selfInfJumpConnection = nil
+
+registerSelfCommand("infjump", {
+    description = "Infinite jump",
+    arguments = function()
+        return Centurion.optional(Centurion.args.boolean("value", "on/off"))
+    end,
+    callback = function(Ctx, Value)
+        local target = if Value == nil then not selfInfJumpEnabled else Value
+        if target ~= selfInfJumpEnabled then
+            selfInfJumpEnabled = target
+            if target then
+                selfInfJumpConnection = SelfUserInputService.JumpRequest:Connect(function()
+                    local character = LP.Character
+                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    if humanoid and humanoid.FloorMaterial == Enum.Material.Air then
+                        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+                    end
+                end)
+            else
+                if selfInfJumpConnection then
+                    selfInfJumpConnection:Disconnect()
+                    selfInfJumpConnection = nil
+                end
+            end
+        end
+        return "InfJump " .. (selfInfJumpEnabled and "on" or "off")
+    end,
+})
+
+local selfGlueTarget = nil
+local selfGlueConnection = nil
+local selfGlueRemovingConnection = nil
+local selfGlueRoot = nil
+local selfGlueCharacter = nil
+local selfGlueHumanoid = nil
+local selfGluePreviousPlatformStand = false
+local selfGlueSimulationRadius = nil
+local selfGlueTargetCharacter = nil
+local selfGlueTargetRoot = nil
+local selfGlueAppliedPart = nil
+local selfGlueOriginalPart = nil
+local selfGlueOriginalRef = nil
+local selfGlueHandle = nil
+local selfGlueHandlePart = nil
+
+local function unglueSelf()
+    selfGlueTarget = nil
+    if selfGlueConnection then
+        selfGlueConnection:Disconnect()
+        selfGlueConnection = nil
+    end
+    if selfGlueRemovingConnection then
+        selfGlueRemovingConnection:Disconnect()
+        selfGlueRemovingConnection = nil
+    end
+    if selfGlueRoot and selfGlueRoot.Parent then
+        selfGlueRoot.AssemblyLinearVelocity = Vector3.zero
+        selfGlueRoot.AssemblyAngularVelocity = Vector3.zero
+    end
+    if selfGlueRoot and selfGlueOriginalPart and type(sethiddenproperty) == "function" then
+        sethiddenproperty(selfGlueRoot, "PhysicsRepRootPart", selfGlueOriginalPart)
+    end
+    if selfGlueRoot and type(sethiddenproperty) == "function" then
+        if selfGlueOriginalRef ~= nil then
+            pcall(sethiddenproperty, selfGlueRoot, "PhysicsRepRootRef", selfGlueOriginalRef)
+        elseif selfGlueOriginalPart and type(InstanceHandle) == "table" and type(InstanceHandle.new) == "function" then
+            pcall(sethiddenproperty, selfGlueRoot, "PhysicsRepRootRef", InstanceHandle.new(selfGlueOriginalPart))
+        end
+    end
+    if selfGlueRoot and selfGlueRoot.Parent then
+        selfGlueRoot.CFrame = selfGlueRoot.CFrame
+        selfGlueRoot.AssemblyLinearVelocity = Vector3.zero
+        selfGlueRoot.AssemblyAngularVelocity = Vector3.zero
+    end
+    if selfGlueHumanoid and selfGlueHumanoid.Parent then
+        selfGlueHumanoid.PlatformStand = selfGluePreviousPlatformStand
+    end
+    if selfGlueSimulationRadius ~= nil then
+        pcall(function()
+            LP.SimulationRadius = selfGlueSimulationRadius
+        end)
+    end
+    selfGlueRoot = nil
+    selfGlueCharacter = nil
+    selfGlueHumanoid = nil
+    selfGluePreviousPlatformStand = false
+    selfGlueSimulationRadius = nil
+    selfGlueTargetCharacter = nil
+    selfGlueTargetRoot = nil
+    selfGlueAppliedPart = nil
+    selfGlueOriginalPart = nil
+    selfGlueOriginalRef = nil
+    selfGlueHandle = nil
+    selfGlueHandlePart = nil
+end
+
+registerSelfCommand("glue", {
+    description = "Glue",
+    arguments = function()
+        return Centurion.optional(Centurion.args.fuzzy_player("target", "Player"))
+    end,
+    callback = function(Ctx, Target)
+        if Target == nil then
+            unglueSelf()
+            return "Glue off"
+        end
+
+        if selfGlueConnection then
+            selfGlueConnection:Disconnect()
+            selfGlueConnection = nil
+        end
+        if selfGlueRemovingConnection then
+            selfGlueRemovingConnection:Disconnect()
+            selfGlueRemovingConnection = nil
+        end
+        selfGlueTarget = Target
+        selfGlueAppliedPart = nil
+
+        local setHidden = sethiddenproperty
+        selfGlueConnection = SelfRunService.PreSimulation:Connect(function()
+            local character = LP.Character
+            if character ~= selfGlueCharacter then
+                selfGlueCharacter = character
+                selfGlueRoot = character and character:FindFirstChild("HumanoidRootPart")
+                selfGlueHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if selfGlueHumanoid then
+                    selfGluePreviousPlatformStand = selfGlueHumanoid.PlatformStand
+                end
+                selfGlueAppliedPart = nil
+                if selfGlueSimulationRadius == nil then
+                    selfGlueSimulationRadius = LP.SimulationRadius
+                end
+                pcall(function()
+                    LP.SimulationRadius = math.huge
+                end)
+                if selfGlueRoot and type(gethiddenproperty) == "function" then
+                    local ok, original = pcall(gethiddenproperty, selfGlueRoot, "PhysicsRepRootPart")
+                    if ok and type(original) == "Instance" then
+                        selfGlueOriginalPart = original
+                    end
+                    local okRef, originalRef = pcall(gethiddenproperty, selfGlueRoot, "PhysicsRepRootRef")
+                    if okRef then
+                        selfGlueOriginalRef = originalRef
+                    end
+                end
+            end
+
+            local targetCharacter = Target.Character
+            if targetCharacter ~= selfGlueTargetCharacter then
+                selfGlueTargetCharacter = targetCharacter
+                selfGlueTargetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
+            end
+
+            local root = selfGlueRoot
+            local targetPart = selfGlueTargetRoot
+            if not root or not targetPart or not root.Parent or not targetPart.Parent then
+                return
+            end
+
+            if selfGlueHumanoid and selfGlueHumanoid.Parent and not selfGlueHumanoid.PlatformStand then
+                selfGlueHumanoid.PlatformStand = true
+            end
+
+            local glueOffset = targetPart.CFrame.LookVector * 2
+            local glueDest = CFrame.new(targetPart.Position - glueOffset) * (targetPart.CFrame - targetPart.CFrame.Position)
+            root.CFrame = glueDest
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+
+            local repNeedsApply = selfGlueAppliedPart ~= targetPart
+            if not repNeedsApply and type(gethiddenproperty) == "function" then
+                local okPart, currentPart = pcall(gethiddenproperty, root, "PhysicsRepRootPart")
+                local okRef, currentRef = pcall(gethiddenproperty, root, "PhysicsRepRootRef")
+                if (okPart and currentPart ~= targetPart) or (okRef and currentRef == nil and selfGlueHandle ~= nil) then
+                    repNeedsApply = true
+                end
+            end
+
+            if repNeedsApply and type(setHidden) == "function" then
+                if selfGlueOriginalPart then
+                    pcall(setHidden, root, "PhysicsRepRootPart", selfGlueOriginalPart)
+                end
+                if selfGlueOriginalRef ~= nil then
+                    pcall(setHidden, root, "PhysicsRepRootRef", selfGlueOriginalRef)
+                end
+
+                if type(InstanceHandle) == "table" and type(InstanceHandle.new) == "function" then
+                    if selfGlueHandlePart ~= targetPart or selfGlueHandle == nil then
+                        local ok, handle = pcall(InstanceHandle.new, targetPart)
+                        selfGlueHandle = if ok then handle else nil
+                        selfGlueHandlePart = if ok and handle ~= nil then targetPart else nil
+                    end
+                    if selfGlueHandle ~= nil then
+                        pcall(setHidden, root, "PhysicsRepRootRef", selfGlueHandle)
+                    end
+                end
+                if pcall(setHidden, root, "PhysicsRepRootPart", targetPart) then
+                    selfGlueAppliedPart = targetPart
+                end
+
+                root.CFrame = glueDest
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end
+        end)
+
+        selfGlueRemovingConnection = Players.PlayerRemoving:Connect(function(Player)
+            if Player ~= Target then
+                return
+            end
+            unglueSelf()
+        end)
+
+        return "Glued to " .. Target.Name
+    end,
+})
+
+local function stopAllSelf()
+    setSelfFly(false)
+    setSelfFloat(false)
+    setSelfSpeed(false)
+    unglueSelf()
+    disableSelfNoclip()
+    if selfInfJumpConnection then
+        selfInfJumpConnection:Disconnect()
+        selfInfJumpConnection = nil
+    end
+    selfInfJumpEnabled = false
+end
+
+
 
 Centurion.register_command({ "help", "?" }, {
     description = "show command syntax: help [command]",
@@ -11085,8 +11733,8 @@ Centurion.register_command({ "help", "?" }, {
             Ctx.error("unknown command \"" .. target .. "\". Type 'help' for all syntax.")
             return
         end
-        local lines = { "Command syntax (bots last, omitted bots = all):" }
-        for _, verb in ipairs({ "bring", "tp", "fling", "follow", "unfollow", "ping", "jump", "noclip", "respawn", "leave", "list" }) do
+        local lines = { "Command syntax:" }
+        for _, verb in ipairs({ "list" }) do
             table.insert(lines, COMMAND_SYNTAX[verb])
         end
         return table.concat(lines, "\n")
@@ -11096,27 +11744,11 @@ Centurion.register_command({ "help", "?" }, {
 Centurion.register_command({ "cmds", "commands" }, {
     description = "list command syntax",
     callback = function(Ctx)
-        local lines = { "Command syntax (bots last, omitted bots = all):" }
-        for _, verb in ipairs({ "bring", "tp", "fling", "follow", "unfollow", "ping", "jump", "noclip", "respawn", "leave", "list" }) do
+        local lines = { "Command syntax:" }
+        for _, verb in ipairs({ "list" }) do
             table.insert(lines, COMMAND_SYNTAX[verb])
         end
         return table.concat(lines, "\n")
-    end,
-})
-
-Centurion.register_command("disconnect", {
-    description = "kick selected bots: disconnect <bots...> (bots omitted = all)",
-    arguments = function()
-        return Centurion.optional(Centurion.rest(Centurion.args.string("args", "Bots")))
-    end,
-    callback = function(Ctx, Args)
-        local raw = trimString(Ctx.input or "disconnect")
-        local Sent, Err = sendCommandRaw(raw)
-        if not Sent then
-            Ctx.error(Err or "Failed to send command to relay.")
-            return
-        end
-        return "OK"
     end,
 })
 
@@ -11125,6 +11757,7 @@ Centurion.register_command("destroy", {
     callback = function(Ctx)
         setAutoRestartDisabled()
         sendCommandRaw("disconnect")
+        stopAllSelf()
         print("[host] destroying host (bots disconnected, auto-restart/rejoin disabled)")
         stopHost("Destroyed by user")
         pcall(function()

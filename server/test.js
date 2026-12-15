@@ -289,8 +289,10 @@ async function main() {
     assert.ok(!hostScript.includes('Commandbarlib'));
     assert.ok(!hostScript.includes('BotLogs'));
     assert.ok(!hostScript.includes('appendLog'));
-    assert.ok(hostScript.includes('defineRelayCommand("bring"'));
-    assert.ok(hostScript.includes('defineRelayCommand("tp"'));
+    assert.ok(hostScript.includes('defineRelayCommand("list"'));
+    assert.ok(!hostScript.includes('defineRelayCommand("bring"'));
+    assert.ok(hostScript.includes('registerSelfCommand("glue"'));
+    assert.ok(hostScript.includes('registerSelfCommand("fly"'));
     assert.ok(hostScript.includes('Invalid syntax. Usage:'));
     assert.ok(hostScript.includes('validateRelaySyntax'));
     assert.ok(!hostScript.includes('showAddChat'));
@@ -298,7 +300,7 @@ async function main() {
     assert.ok(!hostScript.includes('client:show()'));
     assert.ok(hostScript.includes('queueonteleport'));
     assert.ok(hostScript.includes('__HostRelayDisabled'));
-    assert.ok(hostScript.includes('register_command("disconnect"'));
+    assert.ok(hostScript.includes('register_command("destroy"'));
     assert.ok(!hostScript.includes('BotHostGui'));
     assert.ok(!hostScript.includes('__TOKEN__'));
 
