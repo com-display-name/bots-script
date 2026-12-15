@@ -689,7 +689,7 @@ local function ensureGlueSimulationRadius()
     end
 end
 
-local function Glue(part)
+local function Glue(part, behind)
     local character = LP.Character
     if character ~= glueCachedCharacter then
         glueCachedCharacter = character
@@ -704,6 +704,23 @@ local function Glue(part)
     if glueRoot ~= nil and glueRoot ~= root then
         Unglue()
     end
+    if humanoid ~= nil and humanoid.Parent then
+        if glueHumanoid ~= humanoid then
+            glueHumanoid = humanoid
+            gluePreviousPlatformStand = humanoid.PlatformStand
+        end
+        if not humanoid.PlatformStand then
+            pcall(function()
+                humanoid.PlatformStand = true
+            end)
+        end
+    end
+    local behindAmount = behind or 2
+    local glueOffset = part.CFrame.LookVector * behindAmount
+    local glueDest = CFrame.new(part.Position - glueOffset) * (part.CFrame - part.CFrame.Position)
+    root.CFrame = glueDest
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
     if glueSetHidden ~= nil then
         if glueRoot ~= root then
             glueRoot = root
@@ -733,6 +750,27 @@ local function Glue(part)
             glueAppliedRef = nil
             glueAppliedPart = nil
         end
+        if glueGetHidden ~= nil then
+            local currentPart = readHiddenProperty(root, "PhysicsRepRootPart")
+            if currentPart ~= gluePart then
+                glueAppliedPart = nil
+            end
+            if glueHandle ~= nil then
+                local currentRef = readHiddenProperty(root, "PhysicsRepRootRef")
+                if currentRef == nil then
+                    glueAppliedRef = nil
+                end
+            end
+        end
+        local willApply = (glueHandle ~= nil and glueAppliedRef ~= glueHandle) or (gluePart ~= nil and glueAppliedPart ~= gluePart)
+        if willApply then
+            if glueOriginalPart then
+                pcall(glueSetHidden, root, "PhysicsRepRootPart", glueOriginalPart)
+            end
+            if glueOriginalRef ~= nil then
+                pcall(glueSetHidden, root, "PhysicsRepRootRef", glueOriginalRef)
+            end
+        end
         if glueHandle ~= nil and glueAppliedRef ~= glueHandle then
             local ok = pcall(glueSetHidden, root, "PhysicsRepRootRef", glueHandle)
             if ok then
@@ -746,20 +784,10 @@ local function Glue(part)
             end
         end
     end
-    if humanoid ~= nil and humanoid.Parent then
-        if glueHumanoid ~= humanoid then
-            glueHumanoid = humanoid
-            gluePreviousPlatformStand = humanoid.PlatformStand
-        end
-        if not humanoid.PlatformStand then
-            pcall(function()
-                humanoid.PlatformStand = true
-            end)
-        end
-    end
     local ok = pcall(function()
-        root.CFrame = part.CFrame
+        root.CFrame = glueDest
         root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
     end)
     return ok
 end
@@ -827,7 +855,7 @@ local function flingPlayer(targetPlayer)
     local flung = false
     local lastError = nil
     while not flung and os.clock() < deadline do
-        Glue(targetRoot)
+        Glue(targetRoot, 0)
         local ok, err = pcall(function()
             RunService.Heartbeat:Wait()
             if not myRoot.Parent or not targetRoot.Parent then

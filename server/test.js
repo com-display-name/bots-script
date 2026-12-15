@@ -245,7 +245,7 @@ async function main() {
     assert.ok(botScript.includes('handlerFling'));
     assert.ok(botScript.includes('targetRoot.AssemblyLinearVelocity.Magnitude'));
     assert.ok(botScript.includes('targetNamesOf'));
-    assert.ok(botScript.includes('local function Glue(part)'));
+    assert.ok(botScript.includes('local function Glue(part, behind)'));
     assert.ok(botScript.includes('PhysicsRepRootPart'));
     assert.ok(botScript.includes('PhysicsRepRootRef'));
     assert.ok(botScript.includes('sethiddenproperty'));

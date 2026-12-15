@@ -10990,25 +10990,24 @@ local function sendCommandRaw(raw)
     if response and response.ok == false then
         if response.code == "unauthorized" then
             stopHost(response.reason or "unauthorized")
-        else
-            notify("error", tostring(response.reason or "Command failed to send"))
         end
-        return false
+        return false, tostring(response.reason or "Command failed to send")
     end
     if not response then
-        notify("error", "Could not reach the relay server. Is the Render service awake?")
-        return false
-    end
-    if type(response.errors) == "table" then
-        for _, message in ipairs(response.errors) do
-            notify("error", tostring(message))
-        end
+        return false, "Could not reach the relay server. Is the Render service awake?"
     end
     if type(response.roster) == "table" then
         displayRoster(response.roster)
     end
     if type(response.help) == "string" and response.help ~= "" then
         notify("info", response.help)
+    end
+    if type(response.errors) == "table" and #response.errors > 0 then
+        local messages = {}
+        for _, message in ipairs(response.errors) do
+            table.insert(messages, tostring(message))
+        end
+        return false, table.concat(messages, "; ")
     end
     return true
 end
@@ -11045,8 +11044,12 @@ local function defineRelayCommand(verb, description, aliases)
                 Ctx.error("Invalid syntax. Usage: " .. (COMMAND_SYNTAX[canonical] or (verb .. " <bots...>")))
                 return
             end
-            sendCommandRaw(raw)
-            return "sent to relay: " .. raw
+            local Sent, Err = sendCommandRaw(raw)
+            if not Sent then
+                Ctx.error(Err or "Failed to send command to relay.")
+                return
+            end
+            return "OK"
         end,
     })
 end
