@@ -1047,6 +1047,7 @@ local COMMANDS = {
     bring = handlerBring,
     fetch = handlerBring,
     tp = handlerTeleportTo,
+    tpbots = handlerTeleportTo,
     tpto = handlerTeleportTo,
     goto = handlerTeleportTo,
     teleport = handlerTeleportTo,

@@ -11078,6 +11078,8 @@ end
 defineRelayCommand("follow", "bots follow a player: follow [player] <bots...> (player omitted = you, bots omitted = all, uses noclip)")
 defineRelayCommand("guard", "bots circle a player: guard [player] <bots...> (player omitted = you, bots omitted = all, uses noclip)")
 defineRelayCommand("fling", "bots fling a player: fling <player> <bots...> (bots omitted = all, uses noclip)")
+defineRelayCommand("bring", "bots teleport to you: bring [to <player>] <bots...> (bots omitted = all)", {"fetch"})
+defineRelayCommand("tpbots", "bots teleport to a player: tpbots [player] <bots...> (player omitted = you, bots omitted = all)")
 
 Centurion.register_command("bots", {
     description = "show connected bots",

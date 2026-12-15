@@ -119,8 +119,13 @@ async function main() {
   assert.strictEqual(fetchAliasPlan.deliveries.length, 1);
 
   const tpSyntaxPlan = unitRelay.planCommand('tp', unitHost);
-  assert.strictEqual(tpSyntaxPlan.deliveries.length, 0);
-  assert.ok(tpSyntaxPlan.errors.some((e) => e.includes('Usage: tp <player> <bots...>')));
+  assert.strictEqual(tpSyntaxPlan.targetName, unitHost.username);
+  assert.strictEqual(tpSyntaxPlan.deliveries.length, 2);
+
+  const tpbotsPlan = unitRelay.planCommand('tpbots @me BotOne', unitHost);
+  assert.strictEqual(tpbotsPlan.verb, 'tp');
+  assert.strictEqual(tpbotsPlan.targetName, unitHost.username);
+  assert.strictEqual(tpbotsPlan.deliveries.length, 1);
 
   const bringSyntaxPlan = unitRelay.planCommand('bring to', unitHost);
   assert.strictEqual(bringSyntaxPlan.deliveries.length, 0);
@@ -290,8 +295,10 @@ async function main() {
     assert.ok(!hostScript.includes('BotLogs'));
     assert.ok(!hostScript.includes('appendLog'));
     assert.ok(hostScript.includes('defineRelayCommand("follow"'));
+    assert.ok(hostScript.includes('defineRelayCommand("bring"'));
+    assert.ok(hostScript.includes('defineRelayCommand("tpbots"'));
     assert.ok(hostScript.includes('register_command("bots"'));
-    assert.ok(!hostScript.includes('defineRelayCommand("bring"'));
+    assert.ok(hostScript.includes('defineRelayCommand("bring"'));
     assert.ok(hostScript.includes('registerSelfCommand("glue"'));
     assert.ok(hostScript.includes('registerSelfCommand("fly"'));
     assert.ok(hostScript.includes('Invalid syntax. Usage:'));

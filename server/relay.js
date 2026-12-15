@@ -6,7 +6,7 @@ const QUEUE_LIMIT = 100;
 
 const TARGET_FIRST_VERBS = new Set(['tp', 'follow', 'guard']);
 const BOTS_ONLY_VERBS = new Set(['ping', 'jump', 'respawn', 'unfollow', 'leave', 'disconnect', 'disablereconnect']);
-const COMMAND_ALIASES = { goto: 'tp', teleport: 'tp', tpto: 'tp', fetch: 'bring', reset: 'respawn' };
+const COMMAND_ALIASES = { goto: 'tp', teleport: 'tp', tpto: 'tp', tpbots: 'tp', fetch: 'bring', reset: 'respawn' };
 const META_VERBS = new Set(['list', 'bots', 'online']);
 
 function parseCommand(raw) {
@@ -537,7 +537,7 @@ function createRelay(options) {
       }
     } else if (verb === 'fling' || TARGET_FIRST_VERBS.has(verb)) {
       plan.targetNames = args.length ? splitList(args[0]) : [];
-      if (!plan.targetNames.length && (verb === 'follow' || verb === 'guard')) {
+      if (!plan.targetNames.length && (verb === 'follow' || verb === 'guard' || verb === 'tp')) {
         plan.targetNames = [fromRecord ? fromRecord.username : 'host'];
       }
       plan.targetNames = plan.targetNames.map((name) => (lower(name) === '@me' ? (fromRecord ? fromRecord.username : name) : name));
