@@ -11813,6 +11813,14 @@ Centurion.register_command({ "cmds", "commands" }, {
     end,
 })
 
+Centurion.register_command("clear", {
+    description = "Clear history",
+    callback = function(Ctx)
+        CenturionUI.Clear()
+        return ""
+    end,
+})
+
 Centurion.register_command("destroy", {
     description = "disconnect all bots, then stop this host (UI + websocket) and disable auto-restart/rejoin",
     callback = function(Ctx)
@@ -11868,13 +11876,16 @@ HostTextChatService.SendingMessage:Connect(function(Message)
         return
     end
     local First = string.lower(string.match(string.sub(Text, 2), "^%s*(%S*)") or "")
-    if First ~= "bots" and First ~= "list" then
+    if First ~= "bots" and First ~= "list" and First ~= "clear" then
         return
     end
-    local Result = Centurion.execute_text("list")
+    local CommandName = if First == "clear" then "clear" else "list"
+    local Result = Centurion.execute_text(CommandName)
     if Result and Result.response then
         if Result.response.success then
-            notify("info", Result.response.message)
+            if Result.response.message ~= "" then
+                notify("info", Result.response.message)
+            end
         else
             notify("error", Result.response.message)
         end
