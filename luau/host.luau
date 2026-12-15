@@ -11105,20 +11105,18 @@ Centurion.register_command({ "cmds", "commands" }, {
 })
 
 Centurion.register_command("disconnect", {
-    description = "disconnect bots (default all), then stop this host (UI + websocket) and disable auto-restart/rejoin",
+    description = "kick selected bots: disconnect <bots...> (bots omitted = all)",
     arguments = function()
         return Centurion.optional(Centurion.rest(Centurion.args.string("args", "Bots")))
     end,
     callback = function(Ctx, Args)
         local raw = trimString(Ctx.input or "disconnect")
-        setAutoRestartDisabled()
-        sendCommandRaw(raw)
-        print("[host] disconnecting bots and host (auto-restart/rejoin disabled)")
-        stopHost("Disconnected by user")
-        pcall(function()
-            CenturionUI.Unmount()
-        end)
-        return "disconnecting"
+        local Sent, Err = sendCommandRaw(raw)
+        if not Sent then
+            Ctx.error(Err or "Failed to send command to relay.")
+            return
+        end
+        return "OK"
     end,
 })
 

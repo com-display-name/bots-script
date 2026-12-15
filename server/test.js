@@ -282,7 +282,7 @@ async function main() {
     assert.ok(!hostScript.includes('Konsole'));
     assert.ok(hostScript.includes('Centurion.register_command'));
     assert.ok(hostScript.includes('CenturionUI.Notify'));
-    assert.ok(hostScript.includes('CenturionUI.Unmount'));
+    assert.ok(hostScript.includes('CenturionUI.Open'));
     assert.ok(hostScript.includes('BotHostCenturion'));
     assert.ok(hostScript.includes('BotHostSendCommand'));
     assert.ok(!hostScript.includes('CommandBar'));

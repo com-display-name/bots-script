@@ -1048,6 +1048,12 @@ local function runCommand(command)
         Unglue()
         sendResult(command, true, "disconnecting (auto-restart/rejoin disabled)")
         stopBot("Disconnected by host")
+        local ok, err = pcall(function()
+            LP:Kick("Disconnected by host")
+        end)
+        if not ok then
+            warn("[bot] could not kick: " .. tostring(err))
+        end
         return
     end
     if verb == "leave" then
