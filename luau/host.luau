@@ -313,7 +313,9 @@ local function validateRelaySyntax(verb, tokens)
     return true
 end
 
-local CenturionLibrary = (function()
+local CenturionLibrary
+local BundleOk, BundleErr = pcall(function()
+    CenturionLibrary = (function()
 type ParseResult__DARKLUA_TYPE_a={
 tokens:{Token__DARKLUA_TYPE_b},
 unclosed_quote:boolean,
@@ -10904,10 +10906,20 @@ if typeof(getgenv)=="function"then
 getgenv().__centurion_client=ac
 end
 return ac
-end)()
+    end)()
+end)
+if not BundleOk then
+    warn("[host] Centurion bundle failed to load: " .. tostring(BundleErr))
+end
 
-local Centurion = CenturionLibrary.centurion
-local CenturionUI = CenturionLibrary.CenturionUI
+local Centurion = CenturionLibrary and CenturionLibrary.centurion
+local CenturionUI = CenturionLibrary and CenturionLibrary.CenturionUI
+
+if CenturionUI then
+    pcall(function()
+        CenturionUI.Open()
+    end)
+end
 
 if not Centurion or not CenturionUI then
     warn("[host] Centurion UI failed to start")
