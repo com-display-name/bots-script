@@ -11751,6 +11751,31 @@ end
 
 
 
+local function commandListText()
+    local groups = {}
+    for name, command in Centurion.registry.commands do
+        local names = groups[command]
+        if not names then
+            names = {}
+            groups[command] = names
+        end
+        table.insert(names, name)
+    end
+    local lines = {}
+    for command, names in groups do
+        table.sort(names)
+        local line = table.concat(names, ", ")
+        if command.description and command.description ~= "" then
+            line = line .. " — " .. command.description
+        end
+        table.insert(lines, line)
+    end
+    table.sort(lines, function(a, b)
+        return string.lower(a) < string.lower(b)
+    end)
+    return "Commands (" .. tostring(#lines) .. "):\n" .. table.concat(lines, "\n")
+end
+
 Centurion.register_command({ "help", "?" }, {
     description = "show command syntax: help [command]",
     arguments = function()
@@ -11766,25 +11791,25 @@ Centurion.register_command({ "help", "?" }, {
             if syntax then
                 return "Usage: " .. syntax
             end
+            for name, command in Centurion.registry.commands do
+                if string.lower(name) == target then
+                    if command.description and command.description ~= "" then
+                        return name .. " — " .. command.description
+                    end
+                    return name
+                end
+            end
             Ctx.error("unknown command \"" .. target .. "\". Type 'help' for all syntax.")
             return
         end
-        local lines = { "Command syntax:" }
-        for _, verb in ipairs({ "list" }) do
-            table.insert(lines, COMMAND_SYNTAX[verb])
-        end
-        return table.concat(lines, "\n")
+        return commandListText()
     end,
 })
 
 Centurion.register_command({ "cmds", "commands" }, {
-    description = "list command syntax",
+    description = "list commands",
     callback = function(Ctx)
-        local lines = { "Command syntax:" }
-        for _, verb in ipairs({ "list" }) do
-            table.insert(lines, COMMAND_SYNTAX[verb])
-        end
-        return table.concat(lines, "\n")
+        return commandListText()
     end,
 })
 
