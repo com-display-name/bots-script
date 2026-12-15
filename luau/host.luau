@@ -5,7 +5,6 @@ local LP = Players.LocalPlayer
 local BASE_URL = "__BASE_URL__"
 BASE_URL = string.gsub(BASE_URL, "/+$", "")
 
-local TOKEN = "__TOKEN__"
 
 local sharedState = nil
 if type(getgenv) == "function" then
@@ -23,8 +22,8 @@ if sharedState then
     sharedState.__hostRelayRunning = true
 end
 
-if string.sub(BASE_URL, 1, 2) == "__" or string.sub(TOKEN, 1, 2) == "__" then
-    warn("[host] BASE_URL/TOKEN placeholders were not replaced - run the /host loadstring from the relay server")
+if string.sub(BASE_URL, 1, 2) == "__" then
+    warn("[host] BASE_URL placeholder was not replaced - run the /host loadstring from the relay server")
     if sharedState then
         sharedState.__hostRelayRunning = nil
     end
@@ -74,7 +73,6 @@ end
 
 local function identityPayload()
     return {
-        token = TOKEN,
         role = "host",
         sessionId = SESSION_ID,
         username = LP.Name,
@@ -117,7 +115,7 @@ local function queueAutoRestart()
     if type(queueonteleport) ~= "function" then
         return false
     end
-    local url = BASE_URL .. "/host?token=" .. urlEncode(TOKEN)
+    local url = BASE_URL .. "/host"
     local source = "task.wait(2); if not (getgenv and getgenv().__HostRelayDisabled) then loadstring(game:HttpGet(" .. string.format("%q", url) .. "))() end"
     local ok = pcall(queueonteleport, source)
     if ok then
@@ -11170,7 +11168,6 @@ local function connectWebSocket()
     local identity = identityPayload()
     local wsUrl = toWebSocketBaseUrl()
         .. "/ws?role=" .. urlEncode(identity.role)
-        .. "&token=" .. urlEncode(identity.token)
         .. "&sessionId=" .. urlEncode(identity.sessionId)
         .. "&username=" .. urlEncode(identity.username)
         .. "&displayName=" .. urlEncode(identity.displayName)
@@ -11222,9 +11219,6 @@ else
 end
 
 notify("info", "Host ready as " .. LP.Name .. " (" .. getDisplayName() .. "). Press F2 to toggle this console. Type cmds, or a command like: bring all")
-if TOKEN == "" then
-    notify("warn", "No token baked into this script - if the server has BOT_TOKEN set, use the /host loadstring from the server.")
-end
 
 task.spawn(function()
     local ws = nil

@@ -7,7 +7,6 @@ local LP = Players.LocalPlayer
 local BASE_URL = "__BASE_URL__"
 BASE_URL = string.gsub(BASE_URL, "/+$", "")
 
-local TOKEN = "__TOKEN__"
 
 local sharedState = nil
 if type(getgenv) == "function" then
@@ -17,8 +16,8 @@ if type(getgenv) == "function" then
     end
 end
 
-if string.sub(BASE_URL, 1, 2) == "__" or string.sub(TOKEN, 1, 2) == "__" then
-    warn("[bot] BASE_URL/TOKEN placeholders were not replaced - run the /bot loadstring from the relay server")
+if string.sub(BASE_URL, 1, 2) == "__" then
+    warn("[bot] BASE_URL placeholder was not replaced - run the /bot loadstring from the relay server")
     return
 end
 
@@ -68,7 +67,6 @@ end
 
 local function identityPayload()
     return {
-        token = TOKEN,
         role = "bot",
         sessionId = SESSION_ID,
         username = LP.Name,
@@ -111,7 +109,7 @@ local function queueAutoRestart()
     if type(queueonteleport) ~= "function" then
         return false
     end
-    local url = BASE_URL .. "/bot?token=" .. urlEncode(TOKEN)
+    local url = BASE_URL .. "/bot"
     local source = "if not (getgenv and getgenv().__BotRelayDisabled) then loadstring(game:HttpGet(" .. string.format("%q", url) .. "))() end"
     local ok = pcall(queueonteleport, source)
     if ok then
@@ -1112,7 +1110,6 @@ local function connectWebSocket()
     local identity = identityPayload()
     local wsUrl = toWebSocketBaseUrl()
         .. "/ws?role=" .. urlEncode(identity.role)
-        .. "&token=" .. urlEncode(identity.token)
         .. "&sessionId=" .. urlEncode(identity.sessionId)
         .. "&username=" .. urlEncode(identity.username)
         .. "&displayName=" .. urlEncode(identity.displayName)
@@ -1280,9 +1277,6 @@ task.spawn(function()
         print("[bot] auto-restart on teleport queued")
     else
         warn("[bot] queueonteleport unavailable - auto-restart on teleport is disabled on this executor")
-    end
-    if TOKEN == "" then
-        warn("[bot] no token baked into this script - if the server has BOT_TOKEN set, use the /bot loadstring from the server")
     end
 
     while not stopped do

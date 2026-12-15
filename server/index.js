@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
@@ -35,7 +34,6 @@ function readTemplate(role) {
 function identityFrom(source) {
   const body = source || {};
   return {
-    token: str(body.token),
     role: str(body.role).toLowerCase(),
     sessionId: str(body.sessionId),
     username: str(body.username),
@@ -50,35 +48,15 @@ function identityFrom(source) {
 function createApp(options) {
   const opts = options || {};
   const relay = opts.relay || createRelay();
-  const botToken = opts.botToken || '';
   const app = express();
   app.set('trust proxy', true);
   app.use(express.json({ limit: '64kb' }));
-
-  function tokenOk(candidate) {
-    if (!botToken) return true;
-    const a = crypto.createHash('sha256').update(String(candidate || '')).digest();
-    const b = crypto.createHash('sha256').update(String(botToken)).digest();
-    return crypto.timingSafeEqual(a, b);
-  }
-
-  function requireToken(req, res, candidate) {
-    if (tokenOk(candidate)) return true;
-    console.warn(`[relay] ${new Date().toISOString()} unauthorized ${req.method} ${req.path} from ${req.ip || 'unknown'}`);
-    res.status(403).json({ ok: false, code: 'unauthorized', reason: 'Invalid token - re-run your loadstring' });
-    return false;
-  }
 
   function requestBaseUrl(req) {
     return normalizeBaseUrl(`${req.protocol}://${req.get('host')}`);
   }
 
   function serveScript(role, req, res) {
-    const token = str(req.query.token);
-    if (!tokenOk(token)) {
-      console.warn(`[relay] ${new Date().toISOString()} unauthorized script fetch /${role} from ${req.ip || 'unknown'}`);
-      return res.status(403).type('text/plain').send('forbidden\n');
-    }
     let template;
     try {
       template = readTemplate(role);
@@ -87,8 +65,7 @@ function createApp(options) {
       return res.status(500).type('text/plain').send('script template missing on server\n');
     }
     const script = template
-      .split('__BASE_URL__').join(requestBaseUrl(req))
-      .split('__TOKEN__').join(botToken || token);
+      .split('__BASE_URL__').join(requestBaseUrl(req));
     return res.type('text/plain').send(script);
   }
 
@@ -121,7 +98,6 @@ function createApp(options) {
 
   function handleSync(req, res) {
     const info = identityFrom(req.body || {});
-    if (!requireToken(req, res, info.token)) return;
     if ((info.role !== 'bot' && info.role !== 'bots' && info.role !== 'host') || !info.sessionId || !info.username) {
       return res.status(400).json({
         ok: false,
@@ -142,7 +118,6 @@ function createApp(options) {
 
   app.post('/command', (req, res) => {
     const info = identityFrom(req.body || {});
-    if (!requireToken(req, res, info.token)) return;
     if (info.role !== 'host' || !info.sessionId || !info.username) {
       return res.status(403).json({
         ok: false,
@@ -169,7 +144,6 @@ function createApp(options) {
 
   app.post('/result', (req, res) => {
     const info = identityFrom(req.body || {});
-    if (!requireToken(req, res, info.token)) return;
     const record = relay.getBySession(info.sessionId) || relay.register(info);
     if (!record || (record.role !== 'bot' && record.role !== 'bots')) {
       return res.status(403).json({ ok: false, code: 'unauthorized', reason: 'Only bots can send results' });
@@ -180,7 +154,6 @@ function createApp(options) {
 
   app.post('/notice', (req, res) => {
     const info = identityFrom(req.body || {});
-    if (!requireToken(req, res, info.token)) return;
     const record = relay.getBySession(info.sessionId) || relay.register(info);
     if (!record || (record.role !== 'bot' && record.role !== 'bots')) {
       return res.status(403).json({ ok: false, code: 'unauthorized', reason: 'Only bots can send notices' });
@@ -191,7 +164,6 @@ function createApp(options) {
 
   app.post('/leave', (req, res) => {
     const info = identityFrom(req.body || {});
-    if (!requireToken(req, res, info.token)) return;
     const record = relay.getBySession(info.sessionId);
     if (record) relay.markOffline(record.sessionId, 'left the game');
     return res.json({ ok: true });
@@ -206,9 +178,8 @@ function createApp(options) {
 
 async function main() {
   const port = Number(process.env.PORT || 3000);
-  const botToken = process.env.BOT_TOKEN || '';
   const relay = createRelay();
-  const app = createApp({ relay, botToken });
+  const app = createApp({ relay });
 
   const sweeper = setInterval(() => {
     relay.prune();
@@ -217,12 +188,8 @@ async function main() {
 
   const server = app.listen(port, () => {
     console.log(`[relay] listening on port ${port}`);
-    if (!botToken) {
-      console.log('[relay] BOT_TOKEN is not set - relay is OPEN, anyone who finds this URL can command your bots');
-      console.log('[relay] set BOT_TOKEN on Render and use it in your /bot and /host loadstrings');
-    }
   });
-  attachRelayWebSocket(server, { relay, botToken });
+  attachRelayWebSocket(server, { relay });
 }
 
 if (require.main === module) {

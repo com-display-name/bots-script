@@ -202,17 +202,16 @@ async function main() {
   assert.ok(!unitRelay.listBots().some((b) => b.username === 'BotOne'), 'disconnected bot must be forgotten');
 
   const relay = createRelay();
-  const app = createApp({ relay, botToken: 'test-token' });
+  const app = createApp({ relay });
   const server = app.listen(0);
   const { attachRelayWebSocket } = require('./websocket');
-  attachRelayWebSocket(server, { relay, botToken: 'test-token' });
+  attachRelayWebSocket(server, { relay });
   await new Promise((resolve) => server.once('listening', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const wsBase = base.replace('http://', 'ws://');
 
   function identity(role, username, displayName, sessionId, userId) {
     return {
-      token: 'test-token',
       role,
       sessionId,
       username,
@@ -235,10 +234,9 @@ async function main() {
   }
 
   try {
-    const botScriptResponse = await fetch(`${base}/bot?token=test-token`);
+    const botScriptResponse = await fetch(`${base}/bot`);
     assert.strictEqual(botScriptResponse.status, 200);
     const botScript = await botScriptResponse.text();
-    assert.ok(botScript.includes('test-token'));
     assert.ok(botScript.includes(base.replace('http://', 'https://').replace('127.0.0.1', '127.0.0.1')) || botScript.includes('127.0.0.1'));
     assert.ok(!botScript.includes('__TOKEN__'));
     assert.ok(!botScript.includes('__ROLE__'));
@@ -275,10 +273,9 @@ async function main() {
     assert.ok(botScript.includes('host_moved'));
     assert.ok(botScript.includes('__BotRelayDisabled'));
 
-    const hostScriptResponse = await fetch(`${base}/host?token=test-token`);
+    const hostScriptResponse = await fetch(`${base}/host`);
     assert.strictEqual(hostScriptResponse.status, 200);
     const hostScript = await hostScriptResponse.text();
-    assert.ok(hostScript.includes('test-token'));
     assert.ok(hostScript.includes('CenturionLibrary'));
     assert.ok(!hostScript.includes('/konsole?token='));
     assert.ok(!hostScript.includes('konsole.bundle'));
@@ -305,17 +302,11 @@ async function main() {
     assert.ok(!hostScript.includes('BotHostGui'));
     assert.ok(!hostScript.includes('__TOKEN__'));
 
-    const konsoleResponse = await fetch(`${base}/konsole?token=test-token`);
+    const konsoleResponse = await fetch(`${base}/konsole`);
     assert.strictEqual(konsoleResponse.status, 404);
     assert.ok(!hostScript.includes('cmds/server'));
     assert.ok(!hostScript.includes('bringServer'));
     assert.ok(!hostScript.includes('OnClientEvent'));
-
-    const forbidden = await fetch(`${base}/bot?token=wrong`);
-    assert.strictEqual(forbidden.status, 403);
-
-    const badSync = await postJSON('/sync', { ...identity('bot', 'Botty', 'Botty', 'sess-bad', '9'), token: 'nope' });
-    assert.strictEqual(badSync.status, 403);
 
     const botInfo = identity('bot', 'Botty', 'Botty', 'sess-bot-1', '100');
     const botSync = await postJSON('/sync', botInfo);
@@ -461,21 +452,6 @@ async function main() {
     const wsResult = await waitForHostWs((m) => m.type === 'result' && m.bot && m.bot.username === 'WsBot', 'ws result');
     assert.strictEqual(wsResult.ok, true);
     assert.ok(wsResult.message.includes('pong'));
-
-    const wsBot2 = new WSClient(`${wsBase}/ws?token=wrong&role=bot&sessionId=bad&username=BadBot`);
-    const badWsError = await new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(null), 10000);
-      wsBot2.once('open', () => {
-        clearTimeout(timer);
-        resolve(null);
-      });
-      wsBot2.once('error', (err) => {
-        clearTimeout(timer);
-        resolve(err);
-      });
-    });
-    wsBot2.terminate();
-    assert.ok(badWsError && /403|Unexpected server response/.test(badWsError.message), 'bad token ws should be rejected');
 
     wsClient.close();
     const disconnectNotice = await waitForHostWs(

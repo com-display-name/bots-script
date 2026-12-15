@@ -2,7 +2,6 @@ const WebSocket = require('ws');
 
 function attachRelayWebSocket(server, deps) {
   const relay = deps.relay;
-  const botToken = deps.botToken || '';
   const wss = new WebSocket.Server({ noServer: true });
 
   function send(ws, payload) {
@@ -34,12 +33,6 @@ function attachRelayWebSocket(server, deps) {
       placeId: url.searchParams.get('placeId') || '',
       jobId: url.searchParams.get('jobId') || '',
     };
-    const token = url.searchParams.get('token') || '';
-    if (botToken && token !== botToken) {
-      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-      socket.destroy();
-      return true;
-    }
     const record = relay.register(info);
     if (!record) {
       socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');

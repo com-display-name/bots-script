@@ -8,21 +8,19 @@ Service base URL: set after deploying your own Render service (see Deploy).
 
 ## Loadstrings
 
-Set a `BOT_TOKEN` secret on the Render service first (see Deploy), then:
-
 Bots (run this in every bot account):
 
 ```lua
-loadstring(game:HttpGet("https://YOUR-SERVICE.onrender.com/bot?token=YOUR_TOKEN"))()
+loadstring(game:HttpGet("https://YOUR-SERVICE.onrender.com/bot"))()
 ```
 
 Host (run this in your own account):
 
 ```lua
-loadstring(game:HttpGet("https://YOUR-SERVICE.onrender.com/host?token=YOUR_TOKEN"))()
+loadstring(game:HttpGet("https://YOUR-SERVICE.onrender.com/host"))()
 ```
 
-`GET /bots?token=...` and `GET /script?role=bots&token=...` serve the Bots
+`GET /bots` and `GET /script?role=bots` serve the Bots
 type script (`luau/bots.luau`), which currently does nothing — it is a
 placeholder for bots-only commands to come.
 
@@ -68,9 +66,10 @@ bots-only commands will be added to it (and matched host-side verbs) later.
    - **Root Directory:** `server`
    - **Build Command:** `npm install`
    - **Start Command:** `npm start`
-3. Environment: set `BOT_TOKEN` to a long random secret you invent. `PORT` is
-   set by Render itself — do not set it.
-4. Deploy, then use the loadstrings above with that token.
+3. Environment: no variables needed (`PORT` is set by Render itself — do not
+   set it). The relay is open: anyone who finds the service URL can command
+   the bots, so keep the URL private.
+4. Deploy, then use the loadstrings above.
 
 ## Run locally
 
