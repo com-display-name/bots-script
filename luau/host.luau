@@ -247,8 +247,6 @@ local function sendWebSocket(socket, payload)
 end
 
 local COMMAND_SYNTAX = {
-    list = "list",
-    bots = "list",
 }
 
 local function editDistance(a, b)
@@ -293,7 +291,7 @@ local function validateRelaySyntax(verb, tokens)
         end
         return true
     end
-    if verb == "tp" or verb == "fling" or verb == "follow" then
+    if verb == "tp" or verb == "fling" then
         return tokenHasListItems(tokens[2])
     end
     return true
@@ -11077,7 +11075,21 @@ local function defineRelayCommand(verb, description, aliases)
 end
 
 
-defineRelayCommand("list", "show online bots (host only)", {"bots"})
+defineRelayCommand("follow", "bots follow a player: follow [player] <bots...> (player omitted = you, bots omitted = all, uses noclip)")
+defineRelayCommand("guard", "bots circle a player: guard [player] <bots...> (player omitted = you, bots omitted = all, uses noclip)")
+defineRelayCommand("fling", "bots fling a player: fling <player> <bots...> (bots omitted = all, uses noclip)")
+
+Centurion.register_command("bots", {
+    description = "show connected bots",
+    callback = function(Ctx)
+        local RosterText, RosterErr = fetchRosterText()
+        if RosterText == nil then
+            Ctx.error(RosterErr or "Failed to fetch bot list.")
+            return
+        end
+        return RosterText
+    end,
+})
 
 -- self commands (host player only) -----------------------------------------
 local SelfRunService = game:GetService("RunService")
@@ -11875,12 +11887,47 @@ HostTextChatService.SendingMessage:Connect(function(Message)
     if string.sub(Text, 1, 1) ~= "." then
         return
     end
-    local First = string.lower(string.match(string.sub(Text, 2), "^%s*(%S*)") or "")
-    if First ~= "bots" and First ~= "list" and First ~= "clear" then
+    local Rest = string.sub(Text, 2)
+    local First, Second = string.match(Rest, "^%s*(%S+)%s+(%S+)")
+    if not First then
+        First = string.lower(string.match(Rest, "^%s*(%S*)") or "")
+    else
+        First = string.lower(First)
+    end
+    if First == "bots" then
+        local RosterText, RosterErr = fetchRosterText()
+        if RosterText == nil then
+            notify("error", RosterErr or "Failed to fetch bot list.")
+        else
+            notify("info", RosterText)
+        end
         return
     end
-    local CommandName = if First == "clear" then "clear" else "list"
-    local Result = Centurion.execute_text(CommandName)
+    if First == "follow" or First == "guard" or First == "fling" then
+        local PlayerToken = Second
+        if PlayerToken == nil or PlayerToken == "" then
+            if First == "fling" then
+                notify("error", "Usage: .fling <player>")
+                return
+            end
+            PlayerToken = "@me"
+        end
+        local Result = Centurion.execute_text(First .. " " .. PlayerToken)
+        if Result and Result.response then
+            if Result.response.success then
+                if Result.response.message ~= "" then
+                    notify("info", Result.response.message)
+                end
+            else
+                notify("error", Result.response.message)
+            end
+        end
+        return
+    end
+    if First ~= "clear" then
+        return
+    end
+    local Result = Centurion.execute_text("clear")
     if Result and Result.response then
         if Result.response.success then
             if Result.response.message ~= "" then

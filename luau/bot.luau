@@ -30,6 +30,7 @@ local SESSION_ID = HttpService:GenerateGUID(false)
 local START_CLOCK = os.clock()
 local wsSocket = nil
 local followTargetNames = {}
+local guardTargetNames = {}
 local lastHostTeleportAt = 0
 
 local function trimString(value)
@@ -707,7 +708,7 @@ local function ensureGlueSimulationRadius()
     end
 end
 
-local function Glue(part, behind)
+local function Glue(part, behind, destOverride)
     local character = LP.Character
     if character ~= glueCachedCharacter then
         glueCachedCharacter = character
@@ -735,7 +736,7 @@ local function Glue(part, behind)
     end
     local behindAmount = behind or 2
     local glueOffset = part.CFrame.LookVector * behindAmount
-    local glueDest = CFrame.new(part.Position - glueOffset) * (part.CFrame - part.CFrame.Position)
+    local glueDest = destOverride or CFrame.new(part.Position - glueOffset) * (part.CFrame - part.CFrame.Position)
     root.CFrame = glueDest
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
@@ -953,15 +954,31 @@ local function handlerFollow(command)
         return false, "missing target player"
     end
     followTargetNames = names
+    guardTargetNames = {}
+    releaseNoclip("guard")
     acquireNoclip("follow")
     return true, "following " .. table.concat(names, ", ")
 end
 
 local function handlerUnfollow()
     followTargetNames = {}
+    guardTargetNames = {}
     Unglue()
     releaseNoclip("follow")
+    releaseNoclip("guard")
     return true, "stopped following"
+end
+
+local function handlerGuard(command)
+    local names = targetNamesOf(command)
+    if #names == 0 then
+        return false, "missing target"
+    end
+    guardTargetNames = names
+    followTargetNames = {}
+    releaseNoclip("follow")
+    acquireNoclip("guard")
+    return true, "guarding " .. table.concat(names, ", ")
 end
 
 local function handlerJump()
@@ -1010,7 +1027,7 @@ local function handlerPing()
 end
 
 local function handlerHelp()
-    return true, "commands: bring/fetch, tp/goto/teleport, fling, follow, unfollow, ping, jump, noclip, respawn, leave, help"
+    return true, "commands: bring/fetch, tp/goto/teleport, fling, follow, guard, unfollow, ping, jump, noclip, respawn, leave, help"
 end
 
 local function handlerLeave()
@@ -1035,6 +1052,7 @@ local COMMANDS = {
     teleport = handlerTeleportTo,
     fling = handlerFling,
     follow = handlerFollow,
+    guard = handlerGuard,
     unfollow = handlerUnfollow,
     jump = handlerJump,
     noclip = handlerNoclip,
@@ -1237,6 +1255,10 @@ local cachedTargetCharacter = nil
 local cachedOwnCharacter = nil
 local cachedOwnRoot = nil
 local cachedOwnHumanoid = nil
+local guardLostTicks = 0
+local cachedGuardName = nil
+local cachedGuardRoot = nil
+local cachedGuardCharacter = nil
 
 local function hasNetworkOwnership(root)
     if root == nil then
@@ -1321,9 +1343,68 @@ local function followTick()
             followRecovering = false
             followLostTicks = 0
             releaseNoclip("follow")
-            task.wait(0.25)
+            if #guardTargetNames == 0 then
+                task.wait(0.25)
+            end
         end
 end
+
+local function guardTick()
+    local names = guardTargetNames
+    if #names == 0 then
+        return
+    end
+    local index = (math.floor(os.clock() / 2) % #names) + 1
+    local wantedName = names[index]
+    if wantedName ~= cachedGuardName or cachedGuardRoot == nil or cachedGuardRoot.Parent == nil or cachedGuardCharacter == nil or not cachedGuardRoot:IsDescendantOf(cachedGuardCharacter) then
+        local target = findPlayer(wantedName)
+        cachedGuardCharacter = target and target.Character or nil
+        cachedGuardRoot = cachedGuardCharacter and getCharacterRoot(cachedGuardCharacter)
+        cachedGuardName = wantedName
+    end
+    local targetHumanoid = cachedGuardCharacter and cachedGuardCharacter:FindFirstChildOfClass("Humanoid")
+    local targetRoot = cachedGuardRoot
+    if targetHumanoid == nil or targetHumanoid.Health <= 0 then
+        targetRoot = nil
+    end
+    local character = LP.Character
+    local root = character and getCharacterRoot(character)
+    if targetRoot == nil or root == nil then
+        Unglue()
+        RunService.PreSimulation:Wait()
+        return
+    end
+    local playerNames = {}
+    for _, player in ipairs(Players:GetPlayers()) do
+        table.insert(playerNames, player.Name)
+    end
+    table.sort(playerNames)
+    local myIndex = 1
+    for i, name in ipairs(playerNames) do
+        if name == LP.Name then
+            myIndex = i
+            break
+        end
+    end
+    local angle = ((myIndex - 1) / math.max(#playerNames, 1)) * math.pi * 2
+    local circlePos = targetRoot.Position + Vector3.new(math.cos(angle) * 8, 0, math.sin(angle) * 8)
+    local dest = CFrame.lookAt(circlePos, Vector3.new(targetRoot.Position.X, circlePos.Y, targetRoot.Position.Z))
+    if hasNetworkOwnership(root) then
+        guardLostTicks = 0
+        Glue(targetRoot, nil, dest)
+    else
+        guardLostTicks = guardLostTicks + 1
+        if guardLostTicks >= 30 then
+            guardLostTicks = 0
+            notifyHost("warn", "lost network ownership while guarding, trying to recover")
+            Unglue()
+        else
+            Glue(targetRoot, nil, dest)
+        end
+    end
+    RunService.PreSimulation:Wait()
+end
+
 
 task.spawn(function()
     while not stopped do
@@ -1333,9 +1414,16 @@ task.spawn(function()
             notifyHost("error", "follow tick error: " .. tostring(err))
             task.wait()
         end
+        local guardOk, guardErr = pcall(guardTick)
+        if not guardOk then
+            warn("[bot] guard tick error: " .. tostring(guardErr))
+            notifyHost("error", "guard tick error: " .. tostring(guardErr))
+            task.wait()
+        end
     end
     Unglue()
     releaseNoclip("follow")
+    releaseNoclip("guard")
 end)
 
 task.spawn(function()

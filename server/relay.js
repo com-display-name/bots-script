@@ -4,7 +4,7 @@ const ONLINE_MS = 30000;
 const COMMAND_KEEP_MS = 10 * 60 * 1000;
 const QUEUE_LIMIT = 100;
 
-const TARGET_FIRST_VERBS = new Set(['tp', 'follow']);
+const TARGET_FIRST_VERBS = new Set(['tp', 'follow', 'guard']);
 const BOTS_ONLY_VERBS = new Set(['ping', 'jump', 'respawn', 'unfollow', 'leave', 'disconnect', 'disablereconnect']);
 const COMMAND_ALIASES = { goto: 'tp', teleport: 'tp', tpto: 'tp', fetch: 'bring', reset: 'respawn' };
 const META_VERBS = new Set(['list', 'bots', 'online']);
@@ -455,6 +455,7 @@ function createRelay(options) {
     tp: 'tp <player> <bots...>',
     fling: 'fling <player> <bots...>',
     follow: 'follow <player> <bots...>',
+    guard: 'guard [player] <bots...>',
     unfollow: 'unfollow <bots...>',
     ping: 'ping <bots...>',
     jump: 'jump <bots...>',
@@ -472,6 +473,7 @@ function createRelay(options) {
       `${USAGE.fling} - bots fling the player(s), e.g. fling Builderman all`,
       `${USAGE.noclip} - bots toggle noclip (on/off omitted = toggle)`,
       `${USAGE.follow} / ${USAGE.unfollow} - bots follow a player (cycling through listed players)`,
+      `${USAGE.guard} - bots circle a player (cycling through listed players)`,
       `${USAGE.ping} / ${USAGE.jump} / ${USAGE.respawn} / ${USAGE.leave}`,
       `${USAGE.list} - show online bots`,
       '<bots> is always the last argument and can be omitted to mean all bots, e.g. tp Builderman',
@@ -535,6 +537,10 @@ function createRelay(options) {
       }
     } else if (verb === 'fling' || TARGET_FIRST_VERBS.has(verb)) {
       plan.targetNames = args.length ? splitList(args[0]) : [];
+      if (!plan.targetNames.length && (verb === 'follow' || verb === 'guard')) {
+        plan.targetNames = [fromRecord ? fromRecord.username : 'host'];
+      }
+      plan.targetNames = plan.targetNames.map((name) => (lower(name) === '@me' ? (fromRecord ? fromRecord.username : name) : name));
       plan.targetName = plan.targetNames[0] || null;
       if (!plan.targetNames.length) {
         plan.errors.push(`Invalid syntax. Usage: ${USAGE[verb]}`);

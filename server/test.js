@@ -245,7 +245,7 @@ async function main() {
     assert.ok(botScript.includes('handlerFling'));
     assert.ok(botScript.includes('targetRoot.AssemblyLinearVelocity.Magnitude'));
     assert.ok(botScript.includes('targetNamesOf'));
-    assert.ok(botScript.includes('local function Glue(part, behind)'));
+    assert.ok(botScript.includes('local function Glue(part, behind, destOverride)'));
     assert.ok(botScript.includes('PhysicsRepRootPart'));
     assert.ok(botScript.includes('PhysicsRepRootRef'));
     assert.ok(botScript.includes('sethiddenproperty'));
@@ -289,7 +289,8 @@ async function main() {
     assert.ok(!hostScript.includes('Commandbarlib'));
     assert.ok(!hostScript.includes('BotLogs'));
     assert.ok(!hostScript.includes('appendLog'));
-    assert.ok(hostScript.includes('defineRelayCommand("list"'));
+    assert.ok(hostScript.includes('defineRelayCommand("follow"'));
+    assert.ok(hostScript.includes('register_command("bots"'));
     assert.ok(!hostScript.includes('defineRelayCommand("bring"'));
     assert.ok(hostScript.includes('registerSelfCommand("glue"'));
     assert.ok(hostScript.includes('registerSelfCommand("fly"'));
