@@ -255,10 +255,9 @@ async function main() {
     assert.ok(!botScript.includes('__TOKEN__'));
     assert.ok(!botScript.includes('__ROLE__'));
     assert.ok(!botScript.includes('__BASE_URL__'));
-    assert.ok(botScript.includes('handlerBots'));
-    assert.ok(botScript.includes('bots = handlerBots'));
+    assert.ok(botScript.includes('COMMANDS'));
     assert.ok(botScript.includes('botRecord'));
-    assert.ok(botScript.includes('tryConnectWebSocket'));
+    assert.ok(botScript.includes('connectSocket'));
     assert.ok(botScript.includes('handleServerMessage'));
     assert.ok(botScript.includes('queueonteleport'));
     assert.ok(botScript.includes('TeleportToPlaceInstance'));
