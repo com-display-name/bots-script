@@ -5,9 +5,9 @@ const COMMAND_KEEP_MS = 10 * 60 * 1000;
 const QUEUE_LIMIT = 100;
 
 const TARGET_FIRST_VERBS = new Set(['tp', 'follow', 'guard']);
-const BOTS_ONLY_VERBS = new Set(['ping', 'jump', 'respawn', 'unfollow', 'leave', 'disconnect', 'disablereconnect']);
+const BOTS_ONLY_VERBS = new Set(['bots', 'ping', 'jump', 'respawn', 'unfollow', 'leave', 'disconnect', 'disablereconnect']);
 const COMMAND_ALIASES = { goto: 'tp', teleport: 'tp', tpto: 'tp', tpbots: 'tp', fetch: 'bring', reset: 'respawn' };
-const META_VERBS = new Set(['list', 'bots', 'online']);
+const META_VERBS = new Set(['list', 'online']);
 
 function parseCommand(raw) {
   const text = String(raw || '');
@@ -451,6 +451,7 @@ function createRelay(options) {
   }
 
   const USAGE = {
+    bots: 'bots [bots...]',
     bring: 'bring [to <player>] <bots...>',
     tp: 'tp <player> <bots...>',
     fling: 'fling <player> <bots...>',
@@ -475,6 +476,7 @@ function createRelay(options) {
       `${USAGE.follow} / ${USAGE.unfollow} - bots follow a player (cycling through listed players)`,
       `${USAGE.guard} - bots circle a player (cycling through listed players)`,
       `${USAGE.ping} / ${USAGE.jump} / ${USAGE.respawn} / ${USAGE.leave}`,
+      `${USAGE.bots} - each bot answers with its own identity (shown in the host terminal history)`,
       `${USAGE.list} - show online bots`,
       '<bots> is always the last argument and can be omitted to mean all bots, e.g. tp Builderman',
       '<player> accepts comma-separated lists, e.g. tp Player1,Player2 Bot1,Bot2',

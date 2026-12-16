@@ -1,8 +1,9 @@
 # Bots Script — host commands bots over HTTP/WebSocket
 
 Variant of the Roblox Bot Relay (see the backup of the original project) with
-the host UI swapped from Konsole to the Centurion client library, plus a new
-`Bots` script type reserved for bots-only commands added later.
+the host UI built from the Roblox loader client (`main.lua` from the Roblox
+project) and the relay wired into it over websockets, plus a new `Bots` script
+type reserved for bots-only commands added later.
 
 Service base URL: set after deploying your own Render service (see Deploy).
 
@@ -26,14 +27,25 @@ placeholder for bots-only commands to come.
 
 ## Host UI
 
-The host UI is Centurion (the client-only command library from the Roblox
-project), bundled straight into `luau/host.luau` — the host script is fully
-self-contained. Press **F2** to toggle the terminal. Relay commands are
-registered as normal Centurion commands (`bring`, `tp`, `fling`, `follow`,
-`unfollow`, `ping`, `jump`, `noclip`, `respawn`, `leave`, `list`, plus
-`help`/`cmds` and `disconnect`); each forwards the exact typed line to the
-relay, and bot results/notices land in the terminal history via
-`CenturionUI.Notify`. Bots stay headless (no UI in `luau/bot.luau`).
+The host is the Roblox loader client (`main.lua` from the Roblox project)
+with the relay glued in: `luau/host.luau` keeps every loader command
+(noclip, fly, esp, freecam, lighting, ...) and pulls its Centurion terminal
+from GitHub at runtime. Press **F2** to toggle the terminal.
+
+The relay adds these terminal commands on top of the loader:
+
+- `bots [bots...]` (`.bots` works too) — asks every connected bot, or only
+  the named ones, to identify itself. Each bot answers with its own `{Bot}`
+  record (username, display name, user id, executor, place, job, uptime) and
+  the host writes the replies into the terminal history via
+  `CenturionUI.Notify`.
+- `disablereconnect` — disables auto-reconnect/restart for the host.
+
+The relay connection itself is websocket-first (`/ws`, heartbeat every 3s)
+with an HTTP fallback (`/sync`, `/command`) when the executor has no
+websocket library. Bot results and relay notices also land in the terminal
+history. Bots stay headless: `luau/bot.luau` only supports the `bots` command
+and otherwise just keeps its relay connection alive.
 
 Custom commands from other scripts in the host client:
 

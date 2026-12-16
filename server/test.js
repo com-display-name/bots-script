@@ -127,6 +127,15 @@ async function main() {
   assert.strictEqual(tpbotsPlan.targetName, unitHost.username);
   assert.strictEqual(tpbotsPlan.deliveries.length, 1);
 
+  const botsPlan = unitRelay.planCommand('bots', unitHost);
+  assert.strictEqual(botsPlan.verb, 'bots');
+  assert.deepStrictEqual(botsPlan.deliveries.map((d) => d.username).sort(), ['BotOne', 'BotTwo']);
+  assert.strictEqual(botsPlan.deliveries[0].envelope.verb, 'bots');
+
+  const botsSubsetPlan = unitRelay.planCommand('bots BotOne', unitHost);
+  assert.strictEqual(botsSubsetPlan.deliveries.length, 1);
+  assert.strictEqual(botsSubsetPlan.deliveries[0].username, 'BotOne');
+
   const bringSyntaxPlan = unitRelay.planCommand('bring to', unitHost);
   assert.strictEqual(bringSyntaxPlan.deliveries.length, 0);
   assert.ok(bringSyntaxPlan.errors.some((e) => e.includes('Usage: bring [to <player>] <bots...>')));
@@ -246,37 +255,18 @@ async function main() {
     assert.ok(!botScript.includes('__TOKEN__'));
     assert.ok(!botScript.includes('__ROLE__'));
     assert.ok(!botScript.includes('__BASE_URL__'));
-    assert.ok(botScript.includes('handlerBring'));
-    assert.ok(botScript.includes('handlerFling'));
-    assert.ok(botScript.includes('targetRoot.AssemblyLinearVelocity.Magnitude'));
-    assert.ok(botScript.includes('targetNamesOf'));
-    assert.ok(botScript.includes('local function Glue(part, behind, destOverride)'));
-    assert.ok(botScript.includes('PhysicsRepRootPart'));
-    assert.ok(botScript.includes('PhysicsRepRootRef'));
-    assert.ok(botScript.includes('sethiddenproperty'));
-    assert.ok(botScript.includes('Glue(targetRoot)'));
-    assert.ok(botScript.includes('local function Unglue()'));
-    assert.ok(botScript.includes('RunService.PreSimulation:Wait()'));
-    assert.ok(botScript.includes('GetNetworkOwner'));
-    assert.ok(botScript.includes('noclipTrackedParts'));
-    assert.ok(botScript.includes('cachedTargetRoot'));
-    assert.ok(botScript.includes('cachedTargetCharacter'));
-    assert.ok(botScript.includes('targetHumanoid.Health'));
-    assert.ok(botScript.includes('pcall(followTick)'));
-    assert.ok(botScript.includes('followRecovering'));
-    assert.ok(botScript.includes('humanoid:MoveTo(destination)'));
-    assert.ok(botScript.includes('handlerNoclip'));
-    assert.ok(botScript.includes('hookmetamethod'));
-    assert.ok(botScript.includes('getconnections'));
-    assert.ok(botScript.includes('acquireNoclip("follow")'));
-    assert.ok(botScript.includes('acquireNoclip("fling")'));
-    assert.ok(botScript.includes('releaseNoclip("follow")'));
-    assert.ok(!botScript.includes('setnetworkowner'));
-    assert.ok(!botScript.includes('.Anchored = true'));
+    assert.ok(botScript.includes('handlerBots'));
+    assert.ok(botScript.includes('bots = handlerBots'));
+    assert.ok(botScript.includes('botRecord'));
+    assert.ok(botScript.includes('tryConnectWebSocket'));
+    assert.ok(botScript.includes('handleServerMessage'));
     assert.ok(botScript.includes('queueonteleport'));
     assert.ok(botScript.includes('TeleportToPlaceInstance'));
     assert.ok(botScript.includes('host_moved'));
     assert.ok(botScript.includes('__BotRelayDisabled'));
+    assert.ok(!botScript.includes('hookmetamethod'));
+    assert.ok(!botScript.includes('Glue('));
+    assert.ok(!botScript.includes('noclip'));
 
     const hostScriptResponse = await fetch(`${base}/host`);
     assert.strictEqual(hostScriptResponse.status, 200);
@@ -294,21 +284,17 @@ async function main() {
     assert.ok(!hostScript.includes('Commandbarlib'));
     assert.ok(!hostScript.includes('BotLogs'));
     assert.ok(!hostScript.includes('appendLog'));
-    assert.ok(hostScript.includes('defineRelayCommand("follow"'));
-    assert.ok(hostScript.includes('defineRelayCommand("bring"'));
-    assert.ok(hostScript.includes('defineRelayCommand("tpbots"'));
     assert.ok(hostScript.includes('register_command("bots"'));
-    assert.ok(hostScript.includes('defineRelayCommand("bring"'));
+    assert.ok(hostScript.includes('connectWebSocket'));
+    assert.ok(hostScript.includes('handleServerMessage'));
     assert.ok(hostScript.includes('RegisterCommand("glue"'));
     assert.ok(hostScript.includes('RegisterCommand("fly"'));
-    assert.ok(hostScript.includes('Invalid syntax. Usage:'));
-    assert.ok(hostScript.includes('validateRelaySyntax'));
     assert.ok(!hostScript.includes('showAddChat'));
     assert.ok(!hostScript.includes('overTextBox'));
     assert.ok(!hostScript.includes('client:show()'));
     assert.ok(hostScript.includes('queueonteleport'));
     assert.ok(hostScript.includes('__HostRelayDisabled'));
-    assert.ok(hostScript.includes('register_command("destroy"'));
+    assert.ok(hostScript.includes('RegisterCommand("destroy"'));
     assert.ok(!hostScript.includes('BotHostGui'));
     assert.ok(!hostScript.includes('__TOKEN__'));
 
@@ -394,6 +380,10 @@ async function main() {
 
     const defaultAllCommand = await postJSON('/command', { ...hostInfo, raw: 'tp Builderman' });
     assert.deepStrictEqual(defaultAllCommand.data.dispatched.sort(), ['BotTwo', 'Botty']);
+
+    const botsCommand = await postJSON('/command', { ...hostInfo, raw: 'bots' });
+    assert.strictEqual(botsCommand.data.ok, true);
+    assert.deepStrictEqual(botsCommand.data.dispatched.sort(), ['BotTwo', 'Botty']);
 
     const disconnectCommand = await postJSON('/command', { ...hostInfo, raw: 'disconnect Botty' });
     assert.deepStrictEqual(disconnectCommand.data.dispatched, ['Botty']);
